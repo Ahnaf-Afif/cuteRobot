@@ -86,6 +86,12 @@ export class VisionService {
     });
   }
 
+  /** The live camera video, for the on-screen debug preview only (never stored). */
+  get preview(): HTMLVideoElement | null {
+    const v = this.video;
+    return this.status === 'running' && v && v.readyState >= 2 && v.videoWidth > 0 ? v : null;
+  }
+
   /** Load models (once) and start the camera. */
   async start(): Promise<VisionStatus> {
     this.wanted = true;

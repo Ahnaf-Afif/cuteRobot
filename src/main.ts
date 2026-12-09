@@ -19,6 +19,7 @@ import { PresenceTracker } from './core/vision/presence';
 import { browserLayerFactory, EyeRenderer, hexToRgb } from './render/eyeRenderer';
 import { ClockView } from './ui/clock';
 import { ControlBar } from './ui/controlBar';
+import { DebugOverlay } from './ui/debugOverlay';
 import { Gallery } from './ui/gallery';
 import { setLang, t } from './ui/i18n';
 import { SettingsPanel } from './ui/settingsPanel';
@@ -40,7 +41,6 @@ const wakeLock = new WakeLockKeeper();
 
 let layout: Layout = computeLayout(innerWidth, innerHeight, S.layout, S.eyeSize);
 let dpr = 1;
-let showFps = false;
 let lastClock = 0;
 
 const clamp1 = (v: number) => Math.max(-1, Math.min(1, v));
@@ -67,7 +67,7 @@ const gallery = new Gallery(behavior, engine);
 let previewRenderer: EyeRenderer | null = null;
 const panel = new SettingsPanel(store, {
   openGallery: () => gallery.open(),
-  toggleDebug: () => toggleFps(),
+  toggleDebug: () => debug.toggle(),
   onClose: () => { previewRenderer = null; },
 });
 document.body.append(panel.el);
@@ -85,20 +85,13 @@ const bar = new ControlBar({
 });
 document.body.append(bar.el);
 
-const fpsEl = document.createElement('div');
-fpsEl.id = 'fps';
-fpsEl.style.display = 'none';
-document.body.append(fpsEl);
+const debug = new DebugOverlay();
+document.body.append(debug.el);
 
 const battEl = document.createElement('div');
 battEl.id = 'batt';
 battEl.style.display = 'none';
 document.body.append(battEl);
-
-function toggleFps() {
-  showFps = !showFps;
-  fpsEl.style.display = showFps ? '' : 'none';
-}
 
 function openSettings() {
   if (gallery.isOpen) gallery.close();
@@ -274,14 +267,17 @@ const presence = new PresenceTracker((present, now) => {
   if (gallery.isOpen) return;
   if (present) reactions.userAppeared(now); else reactions.userLeft();
 });
+/** last phone-detector run (for the debug overlay) */
+const lastPhone = { checked: -1, score: null as number | null };
 const vision = new VisionService((r) => {
   light.pushCamera(r.t, r.brightness);
+  if (r.phone !== undefined) { lastPhone.checked = r.t; lastPhone.score = r.phone?.score ?? null; }
   presence.push(r);
   if (presence.present && r.face && !gallery.isOpen) reactions.face(r.face, r.t);
 });
 
 async function setCamera(on: boolean, userAction: boolean) {
-  if (!on) { vision.stop(); presence.reset(); reactions.cameraOff(); return; }
+  if (!on) { vision.stop(); presence.reset(); reactions.cameraOff(); lastPhone.checked = -1; return; }
   const L = t();
   if (userAction) toast(L.cameraLoading, { ms: 4000 });
   const st = await vision.start();
@@ -316,7 +312,7 @@ window.addEventListener('keydown', (e) => {
     toast(name, { ms: 1200 });
   } else if (k === 'g') gallery.toggle();
   else if (k === 'l') cycleLayout(1);
-  else if (k === 'd') toggleFps();
+  else if (k === 'd') debug.toggle();
   else if (k === ',') openSettings();
   else if (k === 'b') engine.blink();
   else if (k === 's') reactions.motion({ type: 'shake', strong: e.shiftKey }, now); // Shift+S = strong shake
@@ -364,6 +360,8 @@ let last = performance.now();
 let lastMood = 0;
 let frames = 0;
 let fpsT = last;
+let renderFps = 0;
+let lastDebugText = 0;
 
 function frame(now: number) {
   const dt = (now - last) / 1000;
@@ -417,15 +415,20 @@ function frame(now: number) {
 
   frames++;
   if (now - fpsT >= 1000) {
-    if (showFps) fpsEl.textContent = debugText(Math.round((frames * 1000) / (now - fpsT)), bright.night);
+    renderFps = Math.round((frames * 1000) / (now - fpsT));
     frames = 0;
     fpsT = now;
+  }
+  if (debug.visible) {
+    debug.draw(now, vision, S.eyeColor);
+    if (now - lastDebugText >= 250) { lastDebugText = now; debug.setText(debugText(renderFps, bright.night)); }
   }
 
   requestAnimationFrame(frame);
 }
 
 function debugText(fps: number, night: boolean) {
+  const now = performance.now();
   const f = (v: number, d = 1) => v.toFixed(d);
   const g = motion.gravity;
   return [
@@ -437,10 +440,21 @@ function debugText(fps: number, night: boolean) {
     `light: ${lightStatus} src=${light.source} val=${light.value === null ? '-' : f(light.value)} dark=${light.dark}  night=${night}`,
     `mic: ${mic.status} level=${f(sound.level)}dB bg=${f(sound.background)}dB`,
     `camera: ${vision.status} ${vision.info.backend}/${vision.info.delegate} ${f(vision.fps)}fps ${f(vision.inferMs, 0)}ms` +
-      `  face: ${vision.last?.face ? 'yes' : 'no'}  phone: ${vision.last?.phone ? f(vision.last.phone.score, 2) : '-'}`,
+      (vision.info.phoneError ? `  phone model: ${vision.info.phoneError}` : ''),
+    faceLine(),
+    `phone: ${lastPhone.checked < 0 ? '-' : lastPhone.score === null ? 'none' : f(lastPhone.score, 2)}` +
+      (lastPhone.checked < 0 ? '' : `  (checked ${f((now - lastPhone.checked) / 1000)}s ago)`),
     `presence: ${presence.present} gaze=(${f(presence.gaze.x, 2)}, ${f(presence.gaze.y, 2)})  close: ${reactions.isClose}  smiling: ${reactions.isSmiling}`,
-    `idle: ${Math.round((performance.now() - reactions.lastInteraction) / 1000)}s`,
+    `focus: - (Phase 4)`,
+    `idle: ${Math.round((now - reactions.lastInteraction) / 1000)}s  nobody: ${vision.status === 'running' && !presence.present ? Math.round((now - reactions.lastSeen) / 1000) + 's' : '-'}`,
   ].join('\n');
+
+  function faceLine() {
+    const fc = vision.status === 'running' ? vision.last?.face : null;
+    if (!fc) return 'face: -';
+    return `face: w=${f(fc.w, 2)} yaw=${f(fc.yaw, 0)}° pitch=${f(fc.pitch, 0)}° roll=${f(fc.roll, 0)}°` +
+      `  eyesClosed=${f(fc.eyesClosed, 2)} smile=${f(fc.smile, 2)}`;
+  }
 }
 
 applySettings();

@@ -52,7 +52,7 @@ const bn = {
   importOk: 'সেটিংস আনা হয়েছে ✅',
   reset: 'সব আগের মতো (ডিফল্ট)',
   resetConfirm: 'সব সেটিংস ডিফল্টে ফিরিয়ে নেবে?',
-  developer: 'ডেভেলপার: fps দেখাও',
+  developer: 'ডেভেলপার: ক্যামেরা ছবি আর সংখ্যা দেখাও',
   // notes
   noWakeLock: 'এই ব্রাউজারে স্ক্রিন জাগিয়ে রাখা যাচ্ছে না। সেটিংস থেকে স্ক্রিন টাইমআউট বাড়িয়ে নাও।',
   wakeLockInsecure: 'স্ক্রিন জাগিয়ে রাখতে HTTPS বা localhost লাগবে। এখন স্ক্রিন নিজে থেকে বন্ধ হতে পারে।',
@@ -139,7 +139,7 @@ const en: Strings = {
   importOk: 'Settings loaded ✅',
   reset: 'Reset to defaults',
   resetConfirm: 'Reset all settings to defaults?',
-  developer: 'Developer: show fps',
+  developer: 'Developer: camera preview and numbers',
   noWakeLock: 'This browser cannot keep the screen on. Increase the screen timeout in system settings.',
   wakeLockInsecure: 'Keeping the screen on needs HTTPS or localhost. The screen may turn off by itself.',
   noFullscreen: 'Fullscreen is not available in this browser.',
