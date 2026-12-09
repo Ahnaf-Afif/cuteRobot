@@ -14,6 +14,12 @@ describe('settings', () => {
     expect(new SettingsStore(null).get().bgColor).toBe(PURE_BLACK);
   });
 
+  it('is English-only, also for settings saved in Bangla by older versions', () => {
+    expect(DEFAULT_SETTINGS.uiLang).toBe('en');
+    const s = sanitize({ uiLang: 'bn', digits: 'bn', showBanglaDate: true });
+    expect([s.uiLang, s.digits, s.showBanglaDate]).toEqual(['en', 'en', false]);
+  });
+
   it('persists and reloads', () => {
     const mem = new MemStorage();
     const a = new SettingsStore(mem);

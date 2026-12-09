@@ -100,9 +100,7 @@ export class SettingsPanel {
       )),
       row(L.clockFormat, this.choice([['12', L.h12], ['24', L.h24]], (st) => (st.clock24h ? '24' : '12'), (v) => set({ clock24h: v === '24' }))),
       row(L.seconds, this.toggle((st) => st.showSeconds, (v) => set({ showSeconds: v }))),
-      row(L.digits, this.choice([['bn', L.digitsBn], ['en', L.digitsEn]], (st) => st.digits, (v) => set({ digits: v as 'bn' | 'en' }))),
       row(L.showDate, this.toggle((st) => st.showDate, (v) => set({ showDate: v }))),
-      row(L.banglaDate, this.toggle((st) => st.showBanglaDate, (v) => set({ showBanglaDate: v }))),
       row(L.clockColor, this.clockColor()),
     ));
 
@@ -140,7 +138,6 @@ export class SettingsPanel {
       file.value = '';
     });
     inner.append(section(L.secOther,
-      row(L.uiLang, this.choice([['bn', 'বাংলা'], ['en', 'English']], (st) => st.uiLang, (v) => set({ uiLang: v as 'bn' | 'en' }))),
       row('', button(L.openGallery, () => { this.close(); this.actions.openGallery(); })),
       row('', button(L.showOnboarding, () => { this.close(); this.actions.openOnboarding(); }),
         ...(this.actions.canInstall() ? [button(L.install, () => this.actions.install())] : [])),

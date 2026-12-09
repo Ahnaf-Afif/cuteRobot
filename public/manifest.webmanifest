@@ -1,8 +1,8 @@
 {
-  "name": "পড়ার সাথী রোবট",
-  "short_name": "পড়ার সাথী",
+  "name": "Study Buddy Robot",
+  "short_name": "Study Buddy",
   "description": "A friendly robot face, clock and study companion. Works offline; camera processing stays on the device.",
-  "lang": "bn",
+  "lang": "en",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",

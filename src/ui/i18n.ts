@@ -163,6 +163,7 @@ const bn = {
   todayLabel: 'আজ',
   streak: 'টানা',
   streakDays: '{n} দিন',
+  streakDay1: '১ দিন',
   streakSub: 'দিনে কমপক্ষে {t}',
   streakTodayDone: 'আজকের লক্ষ্য পূরণ ✓',
   streakTodayLeft: 'আর {t} পড়লে আজকের লক্ষ্য পূরণ',
@@ -365,7 +366,7 @@ const en: Strings = {
   awayNotifyMin: 'Got up: one notification after (min)',
   milestones: 'Celebrate milestones',
   celebrationSound: 'Celebration sound',
-  streakTargetMin: 'Streak: at least (min per day)',
+  streakTargetMin: 'Daily minimum for the streak (min)',
   minutes: 'min',
   history: 'History',
   historyTitle: 'Study history',
@@ -373,6 +374,7 @@ const en: Strings = {
   todayLabel: 'Today',
   streak: 'Streak',
   streakDays: '{n} days',
+  streakDay1: '1 day',
   streakSub: 'at least {t} a day',
   streakTodayDone: "Today's goal done ✓",
   streakTodayLeft: "{t} more for today's goal",
@@ -394,7 +396,7 @@ const en: Strings = {
   ob1Title: "Hi! I'm your study buddy 🤖",
   ob1Points: [
     '👀 My eyes show my mood. Touch me, shake me!',
-    '🕐 I show the time and date, Bangla date too.',
+    '🕐 I show the time and the date.',
     '📚 Tap "Start studying" and I count your focused time, cheer you on, and gently call you back.',
   ],
   ob2Title: 'Everything stays on this tablet 🔒',
@@ -455,7 +457,7 @@ export const EXPRESSION_LABELS: Record<ExpressionName, [bn: string, en: string]>
   knockedOut: ['কুপোকাত', 'Knocked out'],
 };
 
-let lang: 'bn' | 'en' = 'bn';
+let lang: 'bn' | 'en' = 'en';
 export function setLang(l: 'bn' | 'en') { lang = l; }
 export function getLang() { return lang; }
 export function t(): Strings { return lang === 'bn' ? bn : en; }

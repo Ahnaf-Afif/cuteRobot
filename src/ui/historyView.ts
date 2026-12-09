@@ -69,7 +69,7 @@ export class HistoryView {
       tiles.append(x);
     };
     tile(L.todayLabel, dur(today), streak.todayDone ? L.streakTodayDone : L.streakTodayLeft.replace('{t}', dur(Math.max(0, targetMs - today))));
-    tile('🔥 ' + L.streak, L.streakDays.replace('{n}', toDigits(streak.days, D)), L.streakSub.replace('{t}', dur(targetMs)));
+    tile('🔥 ' + L.streak, (streak.days === 1 ? L.streakDay1 : L.streakDays.replace('{n}', toDigits(streak.days, D))), L.streakSub.replace('{t}', dur(targetMs)));
     tile(L.week, dur(days.reduce((s, d) => s + d.focusedMs, 0)));
     tile(L.bestDay, dur(bestDayMs(recs)));
     inner.append(tiles);
