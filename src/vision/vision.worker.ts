@@ -4,7 +4,7 @@ import { Detector } from './detector';
 
 /** every request carries an id; the reply echoes it */
 export type ToWorker =
-  | { id: number; type: 'init'; base: string }
+  | { id: number; type: 'init'; base: string; cpuOnly: boolean }
   | { id: number; type: 'frame'; bitmap: ImageBitmap; t: number; phone: boolean };
 
 export type FromWorker =
@@ -22,7 +22,7 @@ ctx.onmessage = async (e: MessageEvent<ToWorker>) => {
   const msg = e.data;
   if (msg.type === 'init') {
     try {
-      detector ??= Detector.create({ base: msg.base });
+      detector ??= Detector.create({ base: msg.base, cpuOnly: msg.cpuOnly });
       const d = await detector;
       post({ id: msg.id, type: 'ready', delegate: d.delegate, phone: d.hasPhoneDetector, phoneError: d.phoneError });
     } catch (err) {

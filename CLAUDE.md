@@ -33,7 +33,7 @@ Full brief: `PROJECT_SPEC.md` (read it before big changes).
 - [x] Phase 2: Touch and sensors (core/input/*: touch, motion, sound, environment; core/behavior/reactions.ts; platform/sensors.ts) — awaiting user review on the tablet
 - [ ] Phase 3: Camera — split into steps; after EACH step: git commit, update this list, stop and report in Bangla, wait for "চালিয়ে যাও".
   - [x] (ক) MediaPipe setup + local models (`npm run models` → public/mediapipe), vision Web Worker, VisionService (camera, throttle/adaptive fps, pause when hidden), `cameraAlwaysOn` setting, camera brightness → LightModel
-  - [ ] (খ) eyes follow the user's face
+  - [x] (খ) eyes follow the user's face (`core/vision/presence.ts`: presence hysteresis + smoothed gaze; x flipped because the camera image is not mirrored; touch gaze wins). Debug switch `?vision=cpu`.
   - [ ] (গ) greeting on return, too-close → cross-eyed/surprised, smile mirroring, bored → sleep when nobody around
   - [ ] (ঘ) debug overlay (camera preview, face box/landmarks, yaw/pitch, scores, fps, sensors)
 - [ ] Phase 4: Focus Mode
@@ -47,6 +47,7 @@ Full brief: `PROJECT_SPEC.md` (read it before big changes).
 - Keyboard (desktop): 1–9/0 quick expressions, `[` `]` cycle all, `G` gallery, `L` layout, `D` debug overlay, `,` settings, `B` blink, `S`/`Shift+S` shake, arrows tilt, `K` knock, `U` pickup, `V` face-down toggle, `C` clap, `N` loud, `P` plugged, `O` orientation, Esc closes.
 - Browser automation: headless Edge + CDP (Node's built-in WebSocket) works; dev builds expose `window.__robo`. In headless, `requestFullscreen` clogs the input pipeline → stub it out in test scripts. Headless viewport at window-size 1280×800 is actually 1250×705.
 - MediaPipe `@mediapipe/tasks-vision` 1.3.0, ES-module WASM build only. Gotcha: in a module worker a second task fails with "ModuleFactory not set" (loader is import()-cached) → `src/vision/detector.ts` imports the loader once and sets `self.ModuleFactory` before every `createFromOptions` (fileset with empty `wasmLoaderPath`). Worker protocol uses request ids (one slot = lost replies).
+- Face-following end-to-end test: build an MJPEG clip from the test photo (moving/zooming) and pass `--use-file-for-fake-video-capture=clip.mjpeg`; use `?vision=cpu` in headless (SwiftShader GPU starves the page).
 - Vision is verified in headless Edge with `--use-fake-device-for-media-stream` + a test photo passed in via CDP (`__robo.vision.analyseImage(blob)`); test photos live in the scratchpad, never in the repo.
 - Not yet verified on the real Pad 5: motion thresholds (MOTION_CONFIG), sound thresholds, 60 fps.
 - User-facing run instructions: `HOW_TO_RUN_BN.md`.

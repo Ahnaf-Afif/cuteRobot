@@ -15,6 +15,7 @@ import { LAYOUT_MODES, SettingsStore, type Settings } from './core/settings';
 import { enterFullscreen, fullscreenSupported, isStandalone, safeLocalStorage, toggleFullscreen, WakeLockKeeper } from './platform/screen';
 import { MicMeter, MotionSensor, screenAngle, watchAmbientLight, watchBattery, type SensorStatus } from './platform/sensors';
 import { VisionService } from './platform/vision';
+import { PresenceTracker } from './core/vision/presence';
 import { browserLayerFactory, EyeRenderer, hexToRgb } from './render/eyeRenderer';
 import { ClockView } from './ui/clock';
 import { ControlBar } from './ui/controlBar';
@@ -269,12 +270,14 @@ async function setMic(on: boolean, userAction: boolean) {
 }
 
 // ---------- camera (on-device vision, numbers only) ----------
+const presence = new PresenceTracker();
 const vision = new VisionService((r) => {
   light.pushCamera(r.t, r.brightness);
+  presence.push(r);
 });
 
 async function setCamera(on: boolean, userAction: boolean) {
-  if (!on) { vision.stop(); return; }
+  if (!on) { vision.stop(); presence.reset(); return; }
   const L = t();
   if (userAction) toast(L.cameraLoading, { ms: 4000 });
   const st = await vision.start();
@@ -361,6 +364,12 @@ function frame(now: number) {
   reactions.update(now);
   if (now - lastMood > 1000) { lastMood = now; updateMood(now, date); }
 
+  // eyes follow the user's face (a finger on the screen wins)
+  presence.update(now);
+  if (!touch.holding) {
+    behavior.setExternalGaze(vision.status === 'running' && presence.present ? presence.gaze : null);
+  }
+
   const lean = simTilt.x || simTilt.y ? simTilt : S.motionReactions && motionSensor.status === 'ok' ? motion.tilt : { x: 0, y: 0 };
   engine.setLean(lean.x, lean.y);
 
@@ -419,6 +428,7 @@ function debugText(fps: number, night: boolean) {
     `mic: ${mic.status} level=${f(sound.level)}dB bg=${f(sound.background)}dB`,
     `camera: ${vision.status} ${vision.info.backend}/${vision.info.delegate} ${f(vision.fps)}fps ${f(vision.inferMs, 0)}ms` +
       `  face: ${vision.last?.face ? 'yes' : 'no'}  phone: ${vision.last?.phone ? f(vision.last.phone.score, 2) : '-'}`,
+    `presence: ${presence.present} gaze=(${f(presence.gaze.x, 2)}, ${f(presence.gaze.y, 2)})`,
     `idle: ${Math.round((performance.now() - reactions.lastInteraction) / 1000)}s`,
   ].join('\n');
 }
@@ -433,7 +443,7 @@ if (S.cameraAlwaysOn) void setCamera(true, false);
 setTimeout(() => toast(t().hint, { once: 'hint', ms: 6000 }), 1500);
 
 // Dev only: expose internals for automated browser checks.
-if (import.meta.env.DEV) Object.assign(window, { __robo: { engine, behavior, reactions, touch, bar, vision, store } });
+if (import.meta.env.DEV) Object.assign(window, { __robo: { engine, behavior, reactions, touch, bar, vision, store, presence } });
 
 // Dev shortcuts: open with #settings or #gallery in the URL.
 if (location.hash === '#settings') openSettings();

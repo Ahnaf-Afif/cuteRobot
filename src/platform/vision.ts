@@ -7,7 +7,7 @@ import type { FromWorker, ToWorker } from '../vision/vision.worker';
 export type VisionStatus = 'off' | 'loading' | 'running' | 'paused' | 'denied' | 'unsupported' | 'insecure' | 'error';
 
 interface Backend {
-  init(base: string): Promise<{ delegate: 'GPU' | 'CPU'; phone: boolean; phoneError: string }>;
+  init(base: string, cpuOnly: boolean): Promise<{ delegate: 'GPU' | 'CPU'; phone: boolean; phoneError: string }>;
   process(bitmap: ImageBitmap, t: number, phone: boolean): Promise<VisionResult>;
 }
 
@@ -38,7 +38,7 @@ function workerBackend(): Backend {
       w.postMessage({ ...msg, id }, transfer);
     });
   return {
-    init: (base) => call({ type: 'init', base }),
+    init: (base, cpuOnly) => call({ type: 'init', base, cpuOnly }),
     process: (bitmap, t, phone) => call({ type: 'frame', bitmap, t, phone }, [bitmap]),
   };
 }
@@ -47,9 +47,9 @@ function workerBackend(): Backend {
 function mainThreadBackend(): Backend {
   let det: import('../vision/detector').Detector | null = null;
   return {
-    async init(base) {
+    async init(base, cpuOnly) {
       const { Detector } = await import('../vision/detector');
-      det = await Detector.create({ base });
+      det = await Detector.create({ base, cpuOnly });
       return { delegate: det.delegate, phone: det.hasPhoneDetector, phoneError: det.phoneError };
     },
     async process(bitmap, t, phone) {
@@ -111,14 +111,16 @@ export class VisionService {
   private loadModels(): Promise<void> {
     if (this.ready) return this.ready;
     const base = new URL('./', document.baseURI).href;
+    // debug switch for devices with a broken/slow GPU delegate: add ?vision=cpu to the URL
+    const cpuOnly = new URLSearchParams(location.search).get('vision') === 'cpu';
     this.ready = (async () => {
       try {
         this.backend = workerBackend();
-        const r = await this.backend.init(base);
+        const r = await this.backend.init(base, cpuOnly);
         this.info = { backend: 'worker', ...r };
       } catch {
         this.backend = mainThreadBackend();
-        const r = await this.backend.init(base);
+        const r = await this.backend.init(base, cpuOnly);
         this.info = { backend: 'main', ...r };
       }
     })();

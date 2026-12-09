@@ -7,6 +7,8 @@ import { meanBrightness, poseFromMatrix, type FaceObservation, type PhoneObserva
 export interface DetectorInit {
   /** absolute URL of the folder holding mediapipe/wasm and mediapipe/models */
   base: string;
+  /** skip the GPU delegate (debug switch: ?vision=cpu) */
+  cpuOnly?: boolean;
 }
 
 /** landmark indices kept for the debug overlay: eye corners, nose tip, mouth corners, chin, forehead */
@@ -37,11 +39,12 @@ export class Detector {
       minFacePresenceConfidence: 0.5,
       minTrackingConfidence: 0.5,
     });
-    let delegate: 'GPU' | 'CPU' = 'GPU';
+    let delegate: 'GPU' | 'CPU' = init.cpuOnly ? 'CPU' : 'GPU';
     let face: FaceLandmarker;
     try {
-      face = await withFactory(() => FaceLandmarker.createFromOptions(fileset, faceOpts('GPU')));
-    } catch {
+      face = await withFactory(() => FaceLandmarker.createFromOptions(fileset, faceOpts(delegate)));
+    } catch (e) {
+      if (delegate === 'CPU') throw e;
       delegate = 'CPU';
       face = await withFactory(() => FaceLandmarker.createFromOptions(fileset, faceOpts('CPU')));
     }

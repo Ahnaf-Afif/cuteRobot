@@ -159,6 +159,36 @@ export const VISION_CONFIG = {
   loadLimit: 0.5,
 };
 
+export const PRESENCE_CONFIG = {
+  /** consecutive face detections needed before "present" */
+  appearFrames: 2,
+  /** no face this long → "absent" (short gaps are just missed frames) */
+  absentAfterMs: 1500,
+  /** face position → gaze gain (1 = edge of camera image is full gaze) */
+  gazeGainX: 1.6,
+  gazeGainY: 1.3,
+  /** smoothing time constant for the gaze (s) */
+  gazeSmoothSec: 0.18,
+  /** camera is beside the screen: shift the "straight ahead" point (−0.5…0.5 of image) */
+  centerOffsetX: 0,
+  centerOffsetY: 0.05,
+  // ---- step (গ) reactions ----
+  /** greet when someone appears after being away at least this long */
+  greetAfterMs: 20000,
+  /** face box wider than this share of the image = very close */
+  closeWidth: 0.5,
+  closeEndWidth: 0.42,
+  closeHoldMs: 400,
+  /** smile blendshape above this, held this long → smile back */
+  smileOn: 0.55,
+  smileOff: 0.3,
+  smileHoldMs: 350,
+  smileCooldownMs: 8000,
+  /** nobody seen for this long → bored, then asleep (camera on only) */
+  nobodyBoredMs: 2 * 60 * 1000,
+  nobodySleepMs: 5 * 60 * 1000,
+};
+
 export const UI_CONFIG = {
   controlBarHideMs: 4000,
   /** corner hot-zone size as a fraction of the shorter screen side */
