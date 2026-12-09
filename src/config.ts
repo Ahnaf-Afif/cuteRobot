@@ -33,6 +33,30 @@ export const RENDER_CONFIG = {
   glowMaxPx: 90,
 };
 
+export const QUALITY_CONFIG = {
+  /** frame cap: the Pad 5 screen runs at 120 Hz, the eyes never need more than 60 fps */
+  maxFps: 60,
+  /** battery saver cap (low battery and not charging, or lying face down) */
+  economyFps: 30,
+  /** at or below this battery level (0–1) and not charging → battery saver */
+  economyBatteryLevel: 0.2,
+  /** measure the frame rate over windows of this length */
+  windowMs: 2000,
+  /** a window below this share of the target rate counts as "slow" */
+  slowShare: 0.83,
+  /** a window at or above this share counts as "good" */
+  goodShare: 0.95,
+  /** slow windows in a row before quality is lowered one step */
+  downWindows: 2,
+  /** good windows in a row before trying one step higher (doubles after each drop, up to maxUpWindows) */
+  upWindows: 15,
+  maxUpWindows: 240,
+  /** frames longer than this (tab switch, debugger) are ignored */
+  ignoreFrameMs: 250,
+  /** tier 1: glow strength multiplier (a smaller blur is much cheaper) */
+  tier1Glow: 0.5,
+};
+
 export const DRIFT_CONFIG = {
   /** maximum drift from the centre, CSS pixels */
   maxPx: 10,
@@ -151,6 +175,10 @@ export const VISION_CONFIG = {
   /** face analysis rate (frames per second); lowered automatically if the device is slow */
   faceFps: 8,
   minFps: 3,
+  /** outside a study session (camera only for following the face): fewer analyses */
+  idleFps: 5,
+  /** battery saver */
+  economyFps: 3,
   /** phone (object) detection interval */
   phoneIntervalMs: 1000,
   cameraWidth: 640,

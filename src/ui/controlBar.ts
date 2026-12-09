@@ -5,6 +5,7 @@ import { button } from './settingsPanel';
 export interface ControlActions {
   startStudy: () => void;
   settings: () => void;
+  history: () => void;
   layout: () => void;
   fullscreen: () => void;
   /** during a study session */
@@ -44,6 +45,7 @@ export class ControlBar {
     }
     this.el.append(
       button('📚 ' + L.startStudy, () => { this.hide(); a.startStudy(); }, 'primary'),
+      button('📊 ' + L.history, () => { this.hide(); a.history(); }),
       button('⚙ ' + L.settings, () => { this.hide(); a.settings(); }),
       button('▦ ' + L.layout, a.layout),
       button('⛶ ' + L.fullscreen, a.fullscreen),

@@ -137,13 +137,18 @@ export class FocusHud {
       p.status.textContent = d.status;
       p.clock.textContent = d.clock;
     }
+    // position/colour: only touch the DOM when something changed (this runs every frame)
+    const look = `${d.cx.toFixed(1)}|${d.cy.toFixed(1)}|${d.sizePx.toFixed(1)}|${d.color}|${d.opacity.toFixed(3)}`;
+    if (look === this.lastLook) return;
+    this.lastLook = look;
     const s = this.el.style;
-    s.left = `${d.cx}px`;
-    s.top = `${d.cy}px`;
-    s.fontSize = `${d.sizePx}px`;
+    s.left = `${d.cx.toFixed(1)}px`;
+    s.top = `${d.cy.toFixed(1)}px`;
+    s.fontSize = `${d.sizePx.toFixed(1)}px`;
     s.color = d.color;
-    s.opacity = String(d.opacity);
+    s.opacity = d.opacity.toFixed(3);
   }
+  private lastLook = '';
 }
 
 // ---------------- phone question ----------------
@@ -214,7 +219,7 @@ export class SummaryView {
     shield(this.el);
   }
 
-  open(title: string, rows: [string, string][], comment: string, onOk: () => void) {
+  open(title: string, rows: [string, string][], comment: string, onOk: () => void, onHistory?: () => void) {
     const L = t();
     this.el.innerHTML = '';
     const inner = el('div', 'summary-inner');
@@ -225,7 +230,10 @@ export class SummaryView {
       r.append(el('span', 'k', k), el('span', 'v', v));
       table.append(r);
     }
-    inner.append(table, el('p', 'summary-comment', comment), button(L.ok, () => { this.close(); onOk(); }, 'primary big'));
+    const actions = el('div', 'summary-actions');
+    actions.append(button(L.ok, () => { this.close(); onOk(); }, 'primary big'));
+    if (onHistory) actions.append(button(L.viewHistory, () => { this.close(); onOk(); onHistory(); }, 'big'));
+    inner.append(table, el('p', 'summary-comment', comment), actions);
     this.el.append(inner);
     this.el.style.display = '';
     this.isOpen = true;

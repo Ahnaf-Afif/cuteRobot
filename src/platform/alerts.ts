@@ -115,7 +115,3 @@ export async function notify(title: string, body: string): Promise<boolean> {
 }
 
 /** Minimal service worker (notifications now; offline caching comes in Phase 5). */
-export function registerServiceWorker() {
-  if (!('serviceWorker' in navigator) || !window.isSecureContext) return;
-  navigator.serviceWorker.register('./sw.js').catch(() => { /* not fatal */ });
-}

@@ -11,6 +11,8 @@ import { MotionAnalyzer } from './core/input/motion';
 import { SoundAnalyzer } from './core/input/sound';
 import { TouchInterpreter, type TouchGesture } from './core/input/touch';
 import { computeLayout, type Layout } from './core/layout';
+import { FrameLimiter, QualityGovernor } from './core/quality';
+import { QUALITY_CONFIG, VISION_CONFIG } from './config';
 import { LAYOUT_MODES, SettingsStore, type Settings } from './core/settings';
 import { enterFullscreen, fullscreenSupported, isStandalone, safeLocalStorage, toggleFullscreen, WakeLockKeeper } from './platform/screen';
 import { MicMeter, MotionSensor, screenAngle, watchAmbientLight, watchBattery, type SensorStatus } from './platform/sensors';
@@ -23,7 +25,10 @@ import { DebugOverlay } from './ui/debugOverlay';
 import { FocusMode } from './ui/focusMode';
 import { HistoryStore } from './core/focus/history';
 import type { FocusState } from './core/focus/detector';
-import { AlertAudio, registerServiceWorker } from './platform/alerts';
+import { AlertAudio } from './platform/alerts';
+import { canInstall, initPwa, justUpdated, promptInstall } from './platform/pwa';
+import { HistoryView } from './ui/historyView';
+import { Onboarding } from './ui/onboarding';
 import { Gallery } from './ui/gallery';
 import { setLang, t } from './ui/i18n';
 import { SettingsPanel } from './ui/settingsPanel';
@@ -75,6 +80,10 @@ const panel = new SettingsPanel(store, {
   toggleDebug: () => debug.toggle(),
   onClose: () => { previewRenderer = null; },
   testSound: () => { audio.unlock(); audio.play(S.alertSound, 1, S.alertSoundOn ? S.alertVolume : 0); },
+  openHistory: () => openHistory(),
+  openOnboarding: () => onboarding.open(),
+  canInstall,
+  install: () => void promptInstall(),
 });
 document.body.append(panel.el);
 
@@ -85,9 +94,28 @@ const focus = new FocusMode({
   ensureCamera: () => cameraForFocus(),
   releaseCamera: () => { if (!S.cameraAlwaysOn) void setCamera(false, false); },
   openFocusSettings: () => openSettings(true),
+  openHistory: () => openHistory(),
   onChange: () => { bar.build(); behavior.playfulness = playfulness(); },
 });
 document.body.append(...focus.elements);
+
+const historyView = new HistoryView(history, () => S, () => focus.openStart());
+document.body.append(historyView.el);
+function openHistory() {
+  if (gallery.isOpen) gallery.close();
+  bar.hide();
+  historyView.open();
+}
+
+const onboarding = new Onboarding({
+  storage: safeLocalStorage(),
+  enableMotion: async () => { store.set({ motionReactions: true }); await setMotion(true); return motionSensor.status !== 'denied'; },
+  onClose: () => {},
+});
+document.body.append(onboarding.el);
+
+/** a full-screen panel is open: the robot ignores gestures and shortcut keys */
+const overlayOpen = () => gallery.isOpen || focus.panelOpen || historyView.isOpen || onboarding.isOpen;
 
 /** calmer idle mischief while studying */
 const playfulness = () => (focus.active ? Math.min(S.playfulness, 1) : S.playfulness) as Settings['playfulness'];
@@ -95,6 +123,7 @@ const playfulness = () => (focus.active ? Math.min(S.playfulness, 1) : S.playful
 const bar = new ControlBar({
   startStudy: () => focus.openStart(),
   settings: () => openSettings(),
+  history: () => openHistory(),
   layout: () => cycleLayout(1),
   fullscreen: async () => {
     if (!fullscreenSupported() || !(await toggleFullscreen())) toast(t().noFullscreen, { once: 'nofs' });
@@ -207,12 +236,12 @@ function onGesture(g: TouchGesture) {
       bar.show();
       return;
     case 'swipe':
-      if (gallery.isOpen || focus.panelOpen) return;
+      if (overlayOpen()) return;
       if (g.dir === 'left' || g.dir === 'right') focus.openStart(); // gesture shortcut: start studying
       else cycleLayout(g.dir === 'up' ? 1 : -1);
       return;
   }
-  if (gallery.isOpen || focus.panelOpen) return;
+  if (overlayOpen()) return;
   if ((g.type === 'tap' || g.type === 'doubleTap') && bar.visible) { bar.hide(); return; }
   if (!S.touchReactions) { reactions.interaction(now); return; }
   reactions.touch(g, now);
@@ -330,13 +359,15 @@ window.addEventListener('keydown', (e) => {
   if (e.target instanceof HTMLInputElement) return;
   const k = e.key.toLowerCase();
   if (k === 'escape') {
-    if (focus.sheet.isOpen) focus.sheet.close();
+    if (onboarding.isOpen) onboarding.close();
+    else if (historyView.isOpen) historyView.close();
+    else if (focus.sheet.isOpen) focus.sheet.close();
     else if (panel.isOpen) panel.close();
     else if (gallery.isOpen) gallery.close();
     else bar.hide();
     return;
   }
-  if (panel.isOpen || focus.panelOpen) return;
+  if (panel.isOpen || overlayOpen()) return;
   const now = performance.now();
   // dev: simulate what the camera would see during a session
   if (import.meta.env.DEV && focus.active) {
@@ -355,6 +386,7 @@ window.addEventListener('keydown', (e) => {
     toast(name, { ms: 1200 });
   } else if (k === 'g') gallery.toggle();
   else if (k === 'l') cycleLayout(1);
+  else if (k === 'i') openHistory();
   else if (k === 'd') debug.toggle();
   else if (k === ',') openSettings();
   else if (k === 'b') engine.blink();
@@ -384,6 +416,8 @@ function updateMood(now: number, date: Date) {
   light.expire(now);
   const batteryLow = S.batteryReactions && battery.low;
   updateBatteryBadge(batteryLow);
+  // camera analyses: full rate while studying, fewer otherwise
+  vision.maxFps = focus.active ? VISION_CONFIG.faceFps : economy() ? VISION_CONFIG.economyFps : VISION_CONFIG.idleFps;
   const studyMood = focus.mood;
   if (studyMood) { behavior.baseMood = studyMood; return; }
   // camera on: a face in front of the robot counts as "someone is here"
@@ -411,10 +445,22 @@ let frames = 0;
 let fpsT = last;
 let renderFps = 0;
 let lastDebugText = 0;
+const limiter = new FrameLimiter();
+const quality = new QualityGovernor();
+
+/** battery saver: low battery and not charging, or lying face down */
+function economy() {
+  const low = battery.level !== null && battery.level <= QUALITY_CONFIG.economyBatteryLevel && !battery.charging;
+  return low || reactions.isFaceDown;
+}
 
 function frame(now: number) {
+  const eco = economy();
+  // frame cap (120 Hz screens draw at most 60 fps; 30 in battery saver)
+  if (!limiter.shouldDraw(now, quality.targetFps(eco))) { requestAnimationFrame(frame); return; }
   const dt = (now - last) / 1000;
   last = now;
+  quality.frame(now, dt * 1000, eco);
   const date = new Date();
 
   touch.tick(now);
@@ -437,7 +483,7 @@ function frame(now: number) {
   const faceDown = reactions.isFaceDown;
   const brightness = faceDown ? bright.value * 0.25 : bright.value;
   const off = drift.update(now, S.burnInDrift);
-  const opts = { eyeColor: S.eyeColor, bgColor: S.bgColor, glow: S.glow && !faceDown, glowStrength: S.glowStrength, brightness };
+  const opts = { eyeColor: S.eyeColor, bgColor: S.bgColor, glow: S.glow && !faceDown && quality.glowScale > 0, glowStrength: S.glowStrength * quality.glowScale, brightness };
 
   if (panel.isOpen && previewRenderer) {
     const pc = panel.preview;
@@ -483,7 +529,7 @@ function debugText(fps: number, night: boolean) {
   const f = (v: number, d = 1) => v.toFixed(d);
   const g = motion.gravity;
   return [
-    `${fps} fps`,
+    `${fps} fps  quality: tier ${quality.tier}  cap ${quality.targetFps(economy())} fps${economy() ? ' (battery saver)' : ''}`,
     `expr: ${engine.expressionName}  layer: ${behavior.activeLayer ?? 'mood'}  mood: ${behavior.baseMood}`,
     `motion: ${motionSensor.status}  g=(${f(g.x)}, ${f(g.y)}, ${f(g.z)})  lin=${f(motion.linear, 2)}`,
     `tilt: (${f(motion.tilt.x, 2)}, ${f(motion.tilt.y, 2)})  angle: ${screenAngle()}  faceDown: ${reactions.isFaceDown}`,
@@ -516,12 +562,19 @@ if (S.motionReactions) void setMotion(true);
 if (S.micEnabled) void setMic(true, false);
 if (S.cameraAlwaysOn) void setCamera(true, false);
 
-registerServiceWorker();
-setTimeout(() => toast(t().hint, { once: 'hint', ms: 6000 }), 1500);
+// offline + install; a new version switches in only when no session or panel is open
+initPwa({ canReload: () => !focus.active && focus.stage === 'idle' && !panel.isOpen && !overlayOpen() });
+const updated = justUpdated();
+if (updated) setTimeout(() => toast(t().updated, { ms: 4000 }), 800);
+// first run: short introduction; afterwards the usual corner-tap hint
+if (onboarding.needed && !location.hash) onboarding.open();
+else if (!updated) setTimeout(() => toast(t().hint, { once: 'hint', ms: 6000 }), 1500);
 
 // Dev only: expose internals for automated browser checks.
-if (import.meta.env.DEV) Object.assign(window, { __robo: { engine, behavior, reactions, touch, bar, vision, store, presence, focus, history } });
+if (import.meta.env.DEV) Object.assign(window, { __robo: { engine, behavior, reactions, touch, bar, vision, store, presence, focus, history, historyView, onboarding } });
 
 // Dev shortcuts: open with #settings or #gallery in the URL.
 if (location.hash === '#settings') openSettings();
 if (location.hash === '#gallery') gallery.open();
+if (location.hash === '#history') openHistory();
+if (location.hash === '#onboarding') onboarding.open();

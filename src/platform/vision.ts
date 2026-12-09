@@ -66,6 +66,8 @@ export class VisionService {
   fps = 0;
   inferMs = 0;
   last: VisionResult | null = null;
+  /** upper limit for the analysis rate (lower outside study sessions / in battery saver) */
+  maxFps: number = C.faceFps;
 
   private backend: Backend | null = null;
   private ready: Promise<void> | null = null;
@@ -191,10 +193,11 @@ export class VisionService {
       this.inferMs = r.inferMs;
       this.onResult(r);
       // adapt: if the device is struggling, analyse less often
-      const target = 1000 / C.faceFps;
-      const slowest = 1000 / C.minFps;
+      const target = 1000 / Math.max(1, Math.min(C.faceFps, this.maxFps));
+      const slowest = Math.max(target, 1000 / C.minFps);
       if (r.inferMs > this.interval * C.loadLimit) this.interval = Math.min(slowest, this.interval * 1.25);
       else if (r.inferMs < this.interval * C.loadLimit * 0.5) this.interval = Math.max(target, this.interval * 0.9);
+      if (this.interval < target) this.interval = target; // maxFps was lowered
     }
     this.count++;
     if (t0 - this.countT >= 2000) { this.fps = (this.count * 1000) / (t0 - this.countT); this.count = 0; this.countT = t0; }

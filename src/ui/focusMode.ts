@@ -30,6 +30,7 @@ export interface FocusDeps {
   /** session over: turn the camera off again unless "camera always on" */
   releaseCamera: () => void;
   openFocusSettings: () => void;
+  openHistory?: () => void;
   /** session started / paused / ended (rebuild the control bar etc.) */
   onChange: () => void;
 }
@@ -270,7 +271,7 @@ export class FocusMode {
     rows.push([L.sumToday, dur(this.d.history.dayTotalMs(new Date()))]);
     this.summary.open(L.summaryTitle, rows, this.msgs.pick(summaryKind(sum.focusedMs, sum.distractedMs)), () => {
       this.d.behavior.play([{ ms: 1600, expr: 'proud', impulse: 'bounce' }, { ms: 700, expr: 'happy', blink: 'single' }]);
-    });
+    }, this.d.openHistory);
     this.d.behavior.request('reaction', 'proud', 1500);
   }
 

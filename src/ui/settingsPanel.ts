@@ -19,7 +19,10 @@ export class SettingsPanel {
 
   constructor(
     private store: SettingsStore,
-    private actions: { openGallery: () => void; toggleDebug: () => void; onClose: () => void; testSound: () => void },
+    private actions: {
+      openGallery: () => void; toggleDebug: () => void; onClose: () => void; testSound: () => void;
+      openHistory: () => void; openOnboarding: () => void; canInstall: () => boolean; install: () => void;
+    },
   ) {
     this.el.className = 'panel';
     this.el.style.display = 'none';
@@ -139,6 +142,8 @@ export class SettingsPanel {
     inner.append(section(L.secOther,
       row(L.uiLang, this.choice([['bn', 'বাংলা'], ['en', 'English']], (st) => st.uiLang, (v) => set({ uiLang: v as 'bn' | 'en' }))),
       row('', button(L.openGallery, () => { this.close(); this.actions.openGallery(); })),
+      row('', button(L.showOnboarding, () => { this.close(); this.actions.openOnboarding(); }),
+        ...(this.actions.canInstall() ? [button(L.install, () => this.actions.install())] : [])),
       row('', button(L.exportSettings, () => this.exportFile()), button(L.importSettings, () => file.click()), file),
       row('', button(L.developer, () => this.actions.toggleDebug())),
       row('', button(L.reset, () => { if (confirm(L.resetConfirm)) this.store.reset(); })),
@@ -195,6 +200,7 @@ export class SettingsPanel {
       row(L.milestones, this.toggle((st) => st.milestones, (v) => set({ milestones: v }))),
       row(L.celebrationSound, this.toggle((st) => st.celebrationSound, (v) => set({ celebrationSound: v }))),
       row(L.streakTargetMin, n(5, 600, 5, 'streakTargetMin')),
+      row('', button('📊 ' + L.viewHistory.replace(/^📊\s*/, ''), () => { this.close(); this.actions.openHistory(); })),
     );
     sec.id = 'sec-focus';
     return sec;

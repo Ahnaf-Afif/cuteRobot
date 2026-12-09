@@ -45,6 +45,11 @@ export class HistoryStore {
     this.save();
   }
 
+  clear() {
+    this.records = [];
+    this.save();
+  }
+
   /** longest focused time in one session */
   bestFocusedMs(): number {
     return this.records.reduce((m, r) => Math.max(m, r.focusedMs), 0);
