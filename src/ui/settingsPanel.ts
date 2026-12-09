@@ -1,7 +1,8 @@
 import {
-  BG_COLOR_PRESETS, EYE_COLOR_PRESETS, LAYOUT_MODES, PURE_BLACK,
+  ALERT_SOUNDS, BG_COLOR_PRESETS, EYE_COLOR_PRESETS, LAYOUT_MODES, PURE_BLACK, SESSION_TYPES,
   type Settings, type SettingsStore,
 } from '../core/settings';
+import { toDigits } from '../core/time/format';
 import { t } from './i18n';
 import { toast } from './toast';
 
@@ -18,7 +19,7 @@ export class SettingsPanel {
 
   constructor(
     private store: SettingsStore,
-    private actions: { openGallery: () => void; toggleDebug: () => void; onClose: () => void },
+    private actions: { openGallery: () => void; toggleDebug: () => void; onClose: () => void; testSound: () => void },
   ) {
     this.el.className = 'panel';
     this.el.style.display = 'none';
@@ -110,6 +111,9 @@ export class SettingsPanel {
       )),
     ));
 
+    // ---- focus mode ----
+    inner.append(this.focusSection(set));
+
     // ---- touch & sensors ----
     inner.append(section(L.secSensors,
       row(L.touchReactions, this.toggle((st) => st.touchReactions, (v) => set({ touchReactions: v }))),
@@ -152,7 +156,62 @@ export class SettingsPanel {
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }
 
+  /** reopen scrolled to the Focus Mode section */
+  openAtFocus() {
+    this.open();
+    this.el.querySelector('#sec-focus')?.scrollIntoView();
+  }
+
+  private focusSection(set: (p: Partial<Settings>) => void) {
+    const L = t();
+    const n = (min: number, max: number, step: number, k: NumKey) =>
+      this.stepper(min, max, step, (st) => st[k], (v) => set({ [k]: v } as Partial<Settings>));
+    const sec = section(L.secFocus,
+      row(L.sessionType, this.choice(SESSION_TYPES.map((x) => [x, L.typeNames[x]] as [string, string]),
+        (st) => st.focusType, (v) => set({ focusType: v as Settings['focusType'] }))),
+      row(L.pomoFocus, n(5, 120, 5, 'pomodoroFocusMin')),
+      row(L.pomoBreak, n(1, 30, 1, 'pomodoroBreakMin')),
+      row(L.pomoLong, n(5, 60, 5, 'pomodoroLongBreakMin')),
+      row(L.pomoLongEvery, n(2, 8, 1, 'pomodoroLongEvery')),
+      row(L.targetMin, n(10, 600, 10, 'targetMin')),
+      row(L.sensitivity, this.choice((['relaxed', 'normal', 'strict'] as const).map((x) => [x, L.sensNames[x]] as [string, string]),
+        (st) => st.sensitivity, (v) => set({ sensitivity: v as Settings['sensitivity'] }))),
+      row(L.graceSec, n(5, 120, 5, 'graceSec')),
+      row(L.phonePolicy, this.choice((['ask', 'allowed', 'distraction'] as const).map((x) => [x, L.phoneNames[x]] as [string, string]),
+        (st) => st.phonePolicy, (v) => set({ phonePolicy: v as Settings['phonePolicy'] }))),
+      row(L.phoneAllowMin, n(5, 120, 5, 'phoneAllowMin')),
+      row(L.alertLevelMax, this.choice(L.alertNames.map((x, i) => [String(i), x] as [string, string]),
+        (st) => String(st.alertLevelMax), (v) => set({ alertLevelMax: Number(v) as Settings['alertLevelMax'] }))),
+      row(L.alertLevel2Sec, n(10, 600, 10, 'alertLevel2Sec')),
+      row(L.alertLevel3Sec, n(10, 1200, 10, 'alertLevel3Sec')),
+      row(L.alertSoundOn, this.toggle((st) => st.alertSoundOn, (v) => set({ alertSoundOn: v }))),
+      row(L.alertSound, this.choice(ALERT_SOUNDS.map((x) => [x, L.soundNames[x]] as [string, string]),
+        (st) => st.alertSound, (v) => { set({ alertSound: v as Settings['alertSound'] }); this.actions.testSound(); }),
+        button(L.testSound, () => this.actions.testSound())),
+      row(L.alertVolume, this.slider(0, 1, 0.05, (st) => st.alertVolume, (v) => set({ alertVolume: v }))),
+      row(L.vibration, this.toggle((st) => st.vibration, (v) => set({ vibration: v }))),
+      row(L.notifications, this.toggle((st) => st.notifications, (v) => set({ notifications: v }))),
+      row(L.awayNotifyMin, n(1, 120, 1, 'awayNotifyMin')),
+      row(L.milestones, this.toggle((st) => st.milestones, (v) => set({ milestones: v }))),
+      row(L.celebrationSound, this.toggle((st) => st.celebrationSound, (v) => set({ celebrationSound: v }))),
+      row(L.streakTargetMin, n(5, 600, 5, 'streakTargetMin')),
+    );
+    sec.id = 'sec-focus';
+    return sec;
+  }
+
   // ---------- control builders ----------
+
+  /** [−] value [+] for whole numbers */
+  private stepper(min: number, max: number, step: number, get: (s: Settings) => number, put: (v: number) => void) {
+    const wrap = div('ctl stepper');
+    const val = document.createElement('span');
+    val.className = 'val';
+    const change = (d: number) => put(Math.min(max, Math.max(min, get(this.store.get()) + d)));
+    wrap.append(button('−', () => change(-step)), val, button('+', () => change(step)));
+    this.syncs.push((s) => { val.textContent = toDigits(get(s), s.digits); });
+    return wrap;
+  }
 
   private colorPicker(colors: string[], get: (s: Settings) => string, put: (c: string) => void) {
     const wrap = div('ctl');
@@ -236,6 +295,10 @@ export class SettingsPanel {
     return wrap;
   }
 }
+
+type NumKey = {
+  [K in keyof Settings]: Settings[K] extends number ? K : never;
+}[keyof Settings];
 
 function div(cls: string) {
   const d = document.createElement('div');

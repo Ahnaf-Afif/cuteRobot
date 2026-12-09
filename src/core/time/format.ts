@@ -103,3 +103,29 @@ export function formatBanglaDate(d: Date, digits: Digits): string {
   const b = toBangla(d);
   return `${toDigits(b.day, digits)} ${BANGLA_MONTHS[b.month]} ${toDigits(b.year, digits)} বঙ্গাব্দ`;
 }
+
+// ---------------- durations (Focus Mode) ----------------
+
+/** Stopwatch style: "25:00", "1:05:09". */
+export function formatTimer(ms: number, digits: Digits): string {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  const str = h > 0 ? `${h}:${pad2(m)}:${pad2(s)}` : `${pad2(m)}:${pad2(s)}`;
+  return toDigits(str, digits);
+}
+
+/** Words: "১ ঘণ্টা ২০ মিনিট", "45 min", "৩৬ সেকেন্ড" (under a minute). Rounds down. */
+export function formatDuration(ms: number, lang: Lang, digits: Digits): string {
+  if (ms >= 1000 && ms < 60000) return `${toDigits(Math.floor(ms / 1000), digits)} ${lang === 'bn' ? 'সেকেন্ড' : 's'}`;
+  const mins = Math.max(0, Math.floor(ms / 60000));
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  const H = lang === 'bn' ? 'ঘণ্টা' : 'h';
+  const M = lang === 'bn' ? 'মিনিট' : 'min';
+  const parts: string[] = [];
+  if (h > 0) parts.push(`${toDigits(h, digits)} ${H}`);
+  if (m > 0 || h === 0) parts.push(`${toDigits(m, digits)} ${M}`);
+  return parts.join(' ');
+}

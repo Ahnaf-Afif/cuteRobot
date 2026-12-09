@@ -7,6 +7,10 @@ export interface ControlActions {
   settings: () => void;
   layout: () => void;
   fullscreen: () => void;
+  /** during a study session */
+  togglePause: () => void;
+  finish: () => void;
+  session: () => { active: boolean; paused: boolean; inBreak: boolean };
 }
 
 /** Minimal control bar that appears on a corner tap / two-finger tap and fades out. */
@@ -22,20 +26,34 @@ export class ControlBar {
     this.build();
   }
 
+  /** Rebuild the buttons (language changed, session started / paused / ended). */
   build() {
     const L = t();
+    const a = this.actions;
+    const ses = a.session();
     this.el.innerHTML = '';
+    if (ses.active) {
+      const pauseLabel = ses.paused ? '▶ ' + L.resume : ses.inBreak ? '⏭ ' + L.skipBreak : '⏸ ' + L.pause;
+      this.el.append(
+        button(pauseLabel, () => { a.togglePause(); this.build(); }, 'primary'),
+        button('⏹ ' + L.finish, () => { this.hide(); a.finish(); }),
+        button('⚙ ' + L.settings, () => { this.hide(); a.settings(); }),
+        button('⛶ ' + L.fullscreen, a.fullscreen),
+      );
+      return;
+    }
     this.el.append(
-      button('📚 ' + L.startStudy, this.actions.startStudy, 'primary'),
-      button('⚙ ' + L.settings, () => { this.hide(); this.actions.settings(); }),
-      button('▦ ' + L.layout, this.actions.layout),
-      button('⛶ ' + L.fullscreen, this.actions.fullscreen),
+      button('📚 ' + L.startStudy, () => { this.hide(); a.startStudy(); }, 'primary'),
+      button('⚙ ' + L.settings, () => { this.hide(); a.settings(); }),
+      button('▦ ' + L.layout, a.layout),
+      button('⛶ ' + L.fullscreen, a.fullscreen),
     );
   }
 
   get visible() { return this.el.classList.contains('show'); }
 
   show() {
+    this.build();
     this.el.classList.add('show');
     this.bump();
   }

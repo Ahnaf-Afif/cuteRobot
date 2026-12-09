@@ -7,6 +7,14 @@ export type NightMode = 'auto' | 'on' | 'off';
 
 export const PURE_BLACK = '#000000';
 
+// ---- Focus Mode ----
+export type SessionType = 'free' | 'pomodoro' | 'target';
+export const SESSION_TYPES: SessionType[] = ['free', 'pomodoro', 'target'];
+export type Sensitivity = 'relaxed' | 'normal' | 'strict';
+export type PhonePolicy = 'ask' | 'allowed' | 'distraction';
+export type AlertSound = 'chime' | 'bell' | 'soft' | 'bubble';
+export const ALERT_SOUNDS: AlertSound[] = ['chime', 'bell', 'soft', 'bubble'];
+
 export const EYE_COLOR_PRESETS: { id: string; color: string }[] = [
   { id: 'blue', color: '#3FD0FF' },
   { id: 'cyan', color: '#2FFFF0' },
@@ -50,6 +58,37 @@ export interface Settings {
   timeMood: boolean;
   /** camera outside Focus Mode (face following etc.); default off to save battery */
   cameraAlwaysOn: boolean;
+
+  // ---- Focus Mode ----
+  focusType: SessionType;
+  pomodoroFocusMin: number;
+  pomodoroBreakMin: number;
+  pomodoroLongBreakMin: number;
+  /** long break after this many focus rounds */
+  pomodoroLongEvery: number;
+  targetMin: number;
+  sensitivity: Sensitivity;
+  /** grace period before "away" / "looking away" counts (seconds, scaled by sensitivity) */
+  graceSec: number;
+  phonePolicy: PhonePolicy;
+  /** "yes, I'm studying on the phone" allows it for this long, then asks again */
+  phoneAllowMin: number;
+  /** highest alert level used: 0 = no alerts, 1 = silent only, 2 = + soft chime, 3 = + strong sound and notification */
+  alertLevelMax: 0 | 1 | 2 | 3;
+  /** level 2 this long after level 1, level 3 this long after level 2 (seconds) */
+  alertLevel2Sec: number;
+  alertLevel3Sec: number;
+  alertSoundOn: boolean;
+  alertSound: AlertSound;
+  alertVolume: number;
+  vibration: boolean;
+  notifications: boolean;
+  /** user got up: one notification after this long away */
+  awayNotifyMin: number;
+  milestones: boolean;
+  celebrationSound: boolean;
+  /** a day counts for the streak with at least this much focused time */
+  streakTargetMin: number;
 }
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
@@ -77,6 +116,28 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   batteryReactions: true,
   timeMood: true,
   cameraAlwaysOn: false,
+  focusType: 'free',
+  pomodoroFocusMin: 25,
+  pomodoroBreakMin: 5,
+  pomodoroLongBreakMin: 15,
+  pomodoroLongEvery: 4,
+  targetMin: 120,
+  sensitivity: 'normal',
+  graceSec: 20,
+  phonePolicy: 'ask',
+  phoneAllowMin: 15,
+  alertLevelMax: 3,
+  alertLevel2Sec: 30,
+  alertLevel3Sec: 90,
+  alertSoundOn: true,
+  alertSound: 'chime',
+  alertVolume: 0.6,
+  vibration: true,
+  notifications: true,
+  awayNotifyMin: 10,
+  milestones: true,
+  celebrationSound: false,
+  streakTargetMin: 30,
 });
 
 export interface StorageLike {
@@ -90,6 +151,7 @@ const HEX = /^#[0-9a-fA-F]{6}$/;
 
 const num = (v: unknown, min: number, max: number, def: number) =>
   typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : def;
+const int = (v: unknown, min: number, max: number, def: number) => Math.round(num(v, min, max, def));
 const bool = (v: unknown, def: boolean) => (typeof v === 'boolean' ? v : def);
 const oneOf = <T extends string | number>(v: unknown, opts: readonly T[], def: T): T =>
   opts.includes(v as T) ? (v as T) : def;
@@ -124,6 +186,28 @@ export function sanitize(raw: unknown): Settings {
     batteryReactions: bool(r.batteryReactions, d.batteryReactions),
     timeMood: bool(r.timeMood, d.timeMood),
     cameraAlwaysOn: bool(r.cameraAlwaysOn, d.cameraAlwaysOn),
+    focusType: oneOf(r.focusType, SESSION_TYPES, d.focusType),
+    pomodoroFocusMin: int(r.pomodoroFocusMin, 5, 120, d.pomodoroFocusMin),
+    pomodoroBreakMin: int(r.pomodoroBreakMin, 1, 30, d.pomodoroBreakMin),
+    pomodoroLongBreakMin: int(r.pomodoroLongBreakMin, 5, 60, d.pomodoroLongBreakMin),
+    pomodoroLongEvery: int(r.pomodoroLongEvery, 2, 8, d.pomodoroLongEvery),
+    targetMin: int(r.targetMin, 10, 600, d.targetMin),
+    sensitivity: oneOf(r.sensitivity, ['relaxed', 'normal', 'strict'] as const, d.sensitivity),
+    graceSec: int(r.graceSec, 5, 120, d.graceSec),
+    phonePolicy: oneOf(r.phonePolicy, ['ask', 'allowed', 'distraction'] as const, d.phonePolicy),
+    phoneAllowMin: int(r.phoneAllowMin, 5, 120, d.phoneAllowMin),
+    alertLevelMax: oneOf(r.alertLevelMax, [0, 1, 2, 3] as const, d.alertLevelMax),
+    alertLevel2Sec: int(r.alertLevel2Sec, 10, 600, d.alertLevel2Sec),
+    alertLevel3Sec: int(r.alertLevel3Sec, 10, 1200, d.alertLevel3Sec),
+    alertSoundOn: bool(r.alertSoundOn, d.alertSoundOn),
+    alertSound: oneOf(r.alertSound, ALERT_SOUNDS, d.alertSound),
+    alertVolume: num(r.alertVolume, 0, 1, d.alertVolume),
+    vibration: bool(r.vibration, d.vibration),
+    notifications: bool(r.notifications, d.notifications),
+    awayNotifyMin: int(r.awayNotifyMin, 1, 120, d.awayNotifyMin),
+    milestones: bool(r.milestones, d.milestones),
+    celebrationSound: bool(r.celebrationSound, d.celebrationSound),
+    streakTargetMin: int(r.streakTargetMin, 5, 600, d.streakTargetMin),
   };
 }
 

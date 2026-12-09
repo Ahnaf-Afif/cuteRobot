@@ -189,6 +189,79 @@ export const PRESENCE_CONFIG = {
   nobodySleepMs: 5 * 60 * 1000,
 };
 
+export const FOCUS_CONFIG = {
+  // ---- calibration ----
+  calibrationMs: 5000,
+  /** faces needed for a usable baseline (else it keeps calibrating quietly in the background) */
+  calibrationMinSamples: 8,
+  /** the posture spread seen while calibrating widens the limits, but at most this much (deg) */
+  calibrationMaxSpread: 15,
+
+  // ---- head range around the baseline (degrees, "normal" sensitivity) ----
+  yawLimit: 32,
+  pitchUpLimit: 22,
+  /** looking DOWN at a book or notebook is normal studying → generous */
+  pitchDownLimit: 45,
+  /** sign of "looking down" in our pitch numbers; flip to -1 if the debug overlay shows the opposite */
+  pitchDownSign: 1,
+  /** the face may vanish when the user looks far down at a notebook: wait this long before "away" */
+  lostWhileDownMs: 90_000,
+  /** "looking down" for the rule above = this share of pitchDownLimit */
+  lostDownShare: 0.5,
+
+  // ---- eyes closed / drowsy ----
+  eyesClosedOn: 0.6,
+  eyesClosedOff: 0.4,
+  /** looking down makes the eye-blink scores rise: require more */
+  eyesClosedWhenDown: 0.85,
+  /** one closure this long = drowsy */
+  drowsyClosedMs: 4000,
+  /** or this many closures of drowsyBlinkMs+ within drowsyWindowMs */
+  drowsyBlinkMs: 1500,
+  drowsyEpisodes: 3,
+  drowsyWindowMs: 60_000,
+  /** after a burst of long blinks, count as drowsy for this long */
+  drowsyHoldMs: 10_000,
+
+  // ---- phone ----
+  phoneMinScore: 0.45,
+  /** consecutive phone checks (≈1/s) with / without a phone to switch */
+  phoneOnChecks: 3,
+  phoneOffChecks: 3,
+
+  // ---- uncertain ----
+  /** camera brightness below this = too dark to judge */
+  darkBrightness: 0.08,
+  /** face box closer than this to the image edge = partial face */
+  edgeMargin: 0.01,
+  /** no vision result for this long = camera stalled (freeze, don't punish) */
+  stallMs: 5000,
+
+  // ---- grace periods at "normal" sensitivity (away / looking away come from settings) ----
+  gracePhoneMs: 5000,
+  graceDrowsyMs: 5000,
+  /** must look focused this long before counting as back */
+  backToFocusMs: 1500,
+  /** sensitivity: grace periods × graceScale, head limits × angleScale */
+  graceScale: { relaxed: 1.6, normal: 1, strict: 0.6 },
+  angleScale: { relaxed: 1.25, normal: 1, strict: 0.8 },
+
+  // ---- phone question ----
+  /** after "না, রাখছি": no alerts for this long while the phone is put away */
+  phoneDownGraceMs: 30_000,
+
+  // ---- encouragement ----
+  encourageMinMs: 4 * 60_000,
+  encourageMaxMs: 8 * 60_000,
+  /** focused-time milestones (minutes); after the last one, every hour */
+  milestonesMin: [15, 25, 45, 60, 90, 120, 150, 180, 240],
+  /** a "personal best" only counts once the old best is at least this long */
+  personalBestMinMs: 10 * 60_000,
+  celebrateMs: 5000,
+  /** update steps longer than this are treated as a hiccup, not counted */
+  maxStepMs: 5000,
+};
+
 export const UI_CONFIG = {
   controlBarHideMs: 4000,
   /** corner hot-zone size as a fraction of the shorter screen side */

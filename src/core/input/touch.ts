@@ -5,7 +5,7 @@ export type TouchGesture =
   | { type: 'doubleTap'; x: number; y: number }
   | { type: 'corner'; x: number; y: number }
   | { type: 'twoFingerTap' }
-  | { type: 'swipe'; dir: 'up' | 'down' }
+  | { type: 'swipe'; dir: 'up' | 'down' | 'left' | 'right' }
   /** finger held and moving/resting: eyes should follow it */
   | { type: 'follow'; x: number; y: number }
   | { type: 'petStart' }
@@ -91,6 +91,11 @@ export class TouchInterpreter {
     if (dur < TOUCH_CONFIG.swipeMaxMs && Math.abs(dy) > UI_CONFIG.swipeMinPx && Math.abs(dy) > Math.abs(dx) * 1.5) {
       this.endActive(false);
       this.emit({ type: 'swipe', dir: dy < 0 ? 'up' : 'down' });
+      return;
+    }
+    if (dur < TOUCH_CONFIG.swipeMaxMs && Math.abs(dx) > UI_CONFIG.swipeMinPx * 1.5 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+      this.endActive(false);
+      this.emit({ type: 'swipe', dir: dx < 0 ? 'left' : 'right' });
       return;
     }
     if (!a.moved && !a.petting && dur < TOUCH_CONFIG.tapMaxMs) {

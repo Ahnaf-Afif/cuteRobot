@@ -20,6 +20,10 @@ import { browserLayerFactory, EyeRenderer, hexToRgb } from './render/eyeRenderer
 import { ClockView } from './ui/clock';
 import { ControlBar } from './ui/controlBar';
 import { DebugOverlay } from './ui/debugOverlay';
+import { FocusMode } from './ui/focusMode';
+import { HistoryStore } from './core/focus/history';
+import type { FocusState } from './core/focus/detector';
+import { AlertAudio, registerServiceWorker } from './platform/alerts';
 import { Gallery } from './ui/gallery';
 import { setLang, t } from './ui/i18n';
 import { SettingsPanel } from './ui/settingsPanel';
@@ -65,23 +69,39 @@ function showHint(h: Hint) {
 // ---------- UI ----------
 const gallery = new Gallery(behavior, engine);
 let previewRenderer: EyeRenderer | null = null;
+const audio = new AlertAudio();
 const panel = new SettingsPanel(store, {
   openGallery: () => gallery.open(),
   toggleDebug: () => debug.toggle(),
   onClose: () => { previewRenderer = null; },
+  testSound: () => { audio.unlock(); audio.play(S.alertSound, 1, S.alertSoundOn ? S.alertVolume : 0); },
 });
 document.body.append(panel.el);
 
+// ---------- Focus / Study Mode ----------
+const history = new HistoryStore(safeLocalStorage());
+const focus = new FocusMode({
+  store, behavior, engine, history, audio,
+  ensureCamera: () => cameraForFocus(),
+  releaseCamera: () => { if (!S.cameraAlwaysOn) void setCamera(false, false); },
+  openFocusSettings: () => openSettings(true),
+  onChange: () => { bar.build(); behavior.playfulness = playfulness(); },
+});
+document.body.append(...focus.elements);
+
+/** calmer idle mischief while studying */
+const playfulness = () => (focus.active ? Math.min(S.playfulness, 1) : S.playfulness) as Settings['playfulness'];
+
 const bar = new ControlBar({
-  startStudy: () => {
-    toast(t().comingSoon);
-    behavior.request('reaction', 'excited', 1200);
-  },
+  startStudy: () => focus.openStart(),
   settings: () => openSettings(),
   layout: () => cycleLayout(1),
   fullscreen: async () => {
     if (!fullscreenSupported() || !(await toggleFullscreen())) toast(t().noFullscreen, { once: 'nofs' });
   },
+  togglePause: () => focus.togglePause(),
+  finish: () => focus.finish(),
+  session: () => ({ active: focus.active, paused: focus.paused, inBreak: focus.inBreak }),
 });
 document.body.append(bar.el);
 
@@ -93,10 +113,10 @@ battEl.id = 'batt';
 battEl.style.display = 'none';
 document.body.append(battEl);
 
-function openSettings() {
+function openSettings(atFocus = false) {
   if (gallery.isOpen) gallery.close();
   bar.hide();
-  panel.open();
+  if (atFocus) panel.openAtFocus(); else panel.open();
   const pctx = panel.preview.getContext('2d', { alpha: false });
   previewRenderer = pctx ? new EyeRenderer(pctx, browserLayerFactory) : null;
 }
@@ -121,7 +141,7 @@ function applySettings() {
   document.documentElement.style.background = S.bgColor;
   document.body.style.background = S.bgColor;
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', S.bgColor);
-  behavior.playfulness = S.playfulness;
+  behavior.playfulness = playfulness();
   resize();
 }
 
@@ -187,10 +207,12 @@ function onGesture(g: TouchGesture) {
       bar.show();
       return;
     case 'swipe':
-      if (!gallery.isOpen) cycleLayout(g.dir === 'up' ? 1 : -1);
+      if (gallery.isOpen || focus.panelOpen) return;
+      if (g.dir === 'left' || g.dir === 'right') focus.openStart(); // gesture shortcut: start studying
+      else cycleLayout(g.dir === 'up' ? 1 : -1);
       return;
   }
-  if (gallery.isOpen) return;
+  if (gallery.isOpen || focus.panelOpen) return;
   if ((g.type === 'tap' || g.type === 'doubleTap') && bar.visible) { bar.hide(); return; }
   if (!S.touchReactions) { reactions.interaction(now); return; }
   reactions.touch(g, now);
@@ -265,7 +287,9 @@ async function setMic(on: boolean, userAction: boolean) {
 // ---------- camera (on-device vision, numbers only) ----------
 const presence = new PresenceTracker((present, now) => {
   if (gallery.isOpen) return;
-  if (present) reactions.userAppeared(now); else reactions.userLeft();
+  // while studying, Focus Mode does its own "welcome back"
+  if (present) { if (focus.active) reactions.lastSeen = now; else reactions.userAppeared(now); }
+  else reactions.userLeft();
 });
 /** last phone-detector run (for the debug overlay) */
 const lastPhone = { checked: -1, score: null as number | null };
@@ -274,7 +298,18 @@ const vision = new VisionService((r) => {
   if (r.phone !== undefined) { lastPhone.checked = r.t; lastPhone.score = r.phone?.score ?? null; }
   presence.push(r);
   if (presence.present && r.face && !gallery.isOpen) reactions.face(r.face, r.t);
+  focus.pushVision(r);
 });
+
+/** Focus Mode turns the camera on even when "camera always on" is off */
+async function cameraForFocus(): Promise<boolean> {
+  if (vision.status === 'running') return true;
+  const st = await vision.start();
+  if (st === 'running') { reactions.cameraOn(performance.now()); return true; }
+  const L = t();
+  if (st !== 'off') toast(st === 'insecure' ? L.cameraInsecure : st === 'unsupported' ? L.cameraUnsupported : st === 'denied' ? L.cameraDenied : L.cameraError);
+  return false;
+}
 
 async function setCamera(on: boolean, userAction: boolean) {
   if (!on) { vision.stop(); presence.reset(); reactions.cameraOff(); lastPhone.checked = -1; return; }
@@ -295,13 +330,21 @@ window.addEventListener('keydown', (e) => {
   if (e.target instanceof HTMLInputElement) return;
   const k = e.key.toLowerCase();
   if (k === 'escape') {
-    if (panel.isOpen) panel.close();
+    if (focus.sheet.isOpen) focus.sheet.close();
+    else if (panel.isOpen) panel.close();
     else if (gallery.isOpen) gallery.close();
     else bar.hide();
     return;
   }
-  if (panel.isOpen) return;
+  if (panel.isOpen || focus.panelOpen) return;
   const now = performance.now();
+  // dev: simulate what the camera would see during a session
+  if (import.meta.env.DEV && focus.active) {
+    const sim: Record<string, FocusState> = { a: 'away', j: 'lookingAway', h: 'onPhone', z: 'drowsy' };
+    if (sim[k]) { focus.simulate(sim[k]); e.preventDefault(); return; }
+    if (k === 't') { focus.devAdvance(5 * 60_000); e.preventDefault(); return; }
+  }
+  if (k === 'f') { if (focus.active) focus.finish(); else void focus.start(S.focusType); e.preventDefault(); return; }
   if (/^[0-9]$/.test(k)) {
     const n = k === '0' ? 9 : Number(k) - 1;
     behavior.request('reaction', QUICK[n], 3000);
@@ -340,6 +383,9 @@ window.addEventListener('keyup', (e) => {
 function updateMood(now: number, date: Date) {
   light.expire(now);
   const batteryLow = S.batteryReactions && battery.low;
+  updateBatteryBadge(batteryLow);
+  const studyMood = focus.mood;
+  if (studyMood) { behavior.baseMood = studyMood; return; }
   // camera on: a face in front of the robot counts as "someone is here"
   const camera = vision.status === 'running' || vision.status === 'paused';
   const seen = camera ? (presence.present ? now : reactions.lastSeen) : -Infinity;
@@ -349,6 +395,9 @@ function updateMood(now: number, date: Date) {
     ? computeMood({ hour: date.getHours(), sinceInteractionMs, batteryLow, dark: light.dark, nobodyMs })
     // time-of-day mood off: only battery and "nobody around" count
     : computeMood({ hour: 12, sinceInteractionMs: 0, batteryLow, dark: null, nobodyMs });
+}
+
+function updateBatteryBadge(batteryLow: boolean) {
   if (batteryLow && battery.level !== null) {
     battEl.style.display = '';
     battEl.textContent = `🔋 ${Math.round(battery.level * 100)}%`;
@@ -407,10 +456,12 @@ function frame(now: number) {
     }, opts);
   }
 
+  focus.update(now, layout, off, brightness, date);
   if (now - lastClock > 200) {
     lastClock = now;
-    // face-down = minimal screen: no clock
-    clock.update(date, S, faceDown ? { ...layout, clock: { ...layout.clock, show: false } } : layout, off, brightness);
+    // face-down = minimal screen; while studying the Focus Mode display has its own small clock
+    const hideClock = faceDown || focus.active;
+    clock.update(date, S, hideClock ? { ...layout, clock: { ...layout.clock, show: false } } : layout, off, brightness);
   }
 
   frames++;
@@ -445,7 +496,8 @@ function debugText(fps: number, night: boolean) {
     `phone: ${lastPhone.checked < 0 ? '-' : lastPhone.score === null ? 'none' : f(lastPhone.score, 2)}` +
       (lastPhone.checked < 0 ? '' : `  (checked ${f((now - lastPhone.checked) / 1000)}s ago)`),
     `presence: ${presence.present} gaze=(${f(presence.gaze.x, 2)}, ${f(presence.gaze.y, 2)})  close: ${reactions.isClose}  smiling: ${reactions.isSmiling}`,
-    `focus: - (Phase 4)`,
+
+    focus.debugText(now),
     `idle: ${Math.round((now - reactions.lastInteraction) / 1000)}s  nobody: ${vision.status === 'running' && !presence.present ? Math.round((now - reactions.lastSeen) / 1000) + 's' : '-'}`,
   ].join('\n');
 
@@ -464,10 +516,11 @@ if (S.motionReactions) void setMotion(true);
 if (S.micEnabled) void setMic(true, false);
 if (S.cameraAlwaysOn) void setCamera(true, false);
 
+registerServiceWorker();
 setTimeout(() => toast(t().hint, { once: 'hint', ms: 6000 }), 1500);
 
 // Dev only: expose internals for automated browser checks.
-if (import.meta.env.DEV) Object.assign(window, { __robo: { engine, behavior, reactions, touch, bar, vision, store, presence } });
+if (import.meta.env.DEV) Object.assign(window, { __robo: { engine, behavior, reactions, touch, bar, vision, store, presence, focus, history } });
 
 // Dev shortcuts: open with #settings or #gallery in the URL.
 if (location.hash === '#settings') openSettings();

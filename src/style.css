@@ -225,3 +225,117 @@ input[type='range'] {
   color: rgba(var(--accent-rgb), 0.75);
   white-space: pre-wrap;
 }
+
+/* ---------- Focus Mode ---------- */
+.btn.big { font-size: 22px; min-height: 64px; padding: 16px 28px; }
+.stepper .val { min-width: 56px; text-align: center; font-size: 20px; font-variant-numeric: tabular-nums; }
+
+.focus-start .focus-q { font-size: 22px; margin: 18px 0 14px; opacity: 0.85; }
+.focus-start .cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+  margin-bottom: 22px;
+}
+.focus-start .card {
+  appearance: none;
+  background: var(--bg);
+  color: rgba(var(--accent-rgb), 0.95);
+  border: 2px solid rgba(var(--accent-rgb), 0.35);
+  border-radius: 24px;
+  padding: 26px 22px;
+  min-height: 170px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  text-align: left;
+  font-family: var(--font);
+  cursor: pointer;
+}
+.focus-start .card.on { border-color: rgba(var(--accent-rgb), 0.85); }
+.focus-start .card:active { background: rgba(var(--accent-rgb), 0.12); }
+.focus-start .card-icon { font-size: 38px; }
+.focus-start .card-title { font-size: 28px; font-weight: 600; }
+.focus-start .card-desc { font-size: 17px; opacity: 0.75; }
+
+#calib {
+  position: fixed;
+  left: 50%;
+  bottom: 12%;
+  transform: translateX(-50%);
+  width: min(620px, 90vw);
+  text-align: center;
+  pointer-events: none;
+  z-index: 8;
+  color: rgba(var(--accent-rgb), 0.9);
+}
+#calib .calib-title { font-size: clamp(24px, 4vw, 36px); font-weight: 600; }
+#calib .calib-sub { font-size: clamp(15px, 2.2vw, 19px); opacity: 0.75; margin-top: 8px; }
+#calib .calib-bar { height: 6px; border-radius: 3px; margin-top: 18px; border: 1px solid rgba(var(--accent-rgb), 0.35); overflow: hidden; }
+#calib .calib-fill { height: 100%; width: 0; background: rgba(var(--accent-rgb), 0.8); transition: width 0.2s linear; }
+
+#focus-hud {
+  position: fixed;
+  left: 0;
+  top: 0;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+  line-height: 1.1;
+  z-index: 2;
+}
+#focus-hud .hud-label { font-size: 0.2em; opacity: 0.7; letter-spacing: 0.03em; }
+#focus-hud .hud-big { font-size: 1em; font-weight: 500; font-variant-numeric: tabular-nums; }
+#focus-hud .hud-sub { font-size: 0.2em; opacity: 0.75; margin-top: 0.2em; }
+#focus-hud .hud-status { font-size: 0.22em; min-height: 1.4em; margin-top: 0.35em; white-space: normal; max-width: 90vw; }
+#focus-hud .hud-clock { font-size: 0.16em; opacity: 0.55; margin-top: 0.3em; }
+
+#phone-ask {
+  position: fixed;
+  left: 50%;
+  bottom: max(24px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: min(680px, 94vw);
+  background: var(--bg);
+  border: 2px solid rgba(var(--accent-rgb), 0.6);
+  border-radius: 28px;
+  padding: 26px 22px;
+  text-align: center;
+  z-index: 25;
+  animation: toastIn 0.3s ease;
+}
+#phone-ask .ask-q { font-size: clamp(22px, 3.6vw, 32px); font-weight: 600; margin-bottom: 20px; }
+#phone-ask .ask-buttons { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+
+#celebrate {
+  position: fixed;
+  left: 50%;
+  top: max(6%, env(safe-area-inset-top));
+  transform: translateX(-50%);
+  max-width: 92vw;
+  text-align: center;
+  font-size: clamp(22px, 4vw, 38px);
+  font-weight: 600;
+  color: rgba(var(--accent-rgb), 0.95);
+  pointer-events: none;
+  z-index: 26;
+  animation: pop 0.5s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+@keyframes pop { from { opacity: 0; transform: translate(-50%, -10px) scale(0.85); } }
+
+.focus-summary { align-items: center; justify-content: center; overflow-y: auto; }
+.focus-summary .summary-inner { width: min(560px, 92vw); padding: 24px 0; text-align: center; }
+.focus-summary h2 { font-size: 30px; margin: 0 0 18px; }
+.focus-summary .summary-rows { text-align: left; margin-bottom: 18px; }
+.focus-summary .summary-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 4px;
+  font-size: 19px;
+  border-bottom: 1px solid rgba(var(--accent-rgb), 0.15);
+}
+.focus-summary .summary-row .v { font-weight: 600; font-variant-numeric: tabular-nums; }
+.focus-summary .summary-comment { font-size: 20px; margin: 10px 0 24px; opacity: 0.9; }

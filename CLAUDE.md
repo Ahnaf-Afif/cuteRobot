@@ -20,7 +20,8 @@ Full brief: `PROJECT_SPEC.md` (read it before big changes).
 - `src/core/time/` — Bangla/English digit, clock, Gregorian + Bangla (বঙ্গাব্দ, BD revised 2019) date formatting.
 - `src/core/settings.ts` — settings model, defaults, persistence (storage injected, try/catch).
 - `src/render/` — canvas eye renderer.
-- `src/ui/` — DOM: clock, control bar, settings panel, gallery, toasts, debug overlay.
+- `src/ui/` — DOM: clock, control bar, settings panel, gallery, toasts, debug overlay, Focus Mode (`focusMode.ts` controller + `focusViews.ts`).
+- `src/core/focus/` — Focus Mode logic (pure, unit-tested in `tests/focus.test.ts`).
 - `src/platform/` — browser APIs: wake lock, fullscreen, storage, sensors, camera (`vision.ts` VisionService).
 - `src/core/vision/` — numbers-only vision types, head pose, presence tracker (pure). `src/vision/` — MediaPipe detector + Web Worker.
 - `tests/` — Vitest.
@@ -37,7 +38,7 @@ Full brief: `PROJECT_SPEC.md` (read it before big changes).
   - [x] (খ) eyes follow the user's face (`core/vision/presence.ts`: presence hysteresis + smoothed gaze; x flipped because the camera image is not mirrored; touch gaze wins). Debug switch `?vision=cpu`.
   - [x] (গ) greeting on return, too-close → cross-eyed/surprised, smile mirroring, bored → sleep when nobody around (`Reactions.userAppeared/userLeft/face`; camera expressions sit on the sensor layer and never steal it from motion; `computeMood({ nobodyMs })`; thresholds in `PRESENCE_CONFIG`)
   - [x] (ঘ) debug overlay `src/ui/debugOverlay.ts` (D / Settings → ডেভেলপার): mirrored camera preview drawn at 10 fps (display only, `VisionService.preview`), face box + landmark dots, phone box, numbers (face pose/eyesClosed/smile, phone score, presence, render + vision fps, sensors, battery, light); focus state placeholder until Phase 4
-- [ ] Phase 4: Focus Mode
+- [x] Phase 4: Focus Mode — awaiting user review on the tablet. Pure core in `src/core/focus/` (calibration, detector state machine with grace/hysteresis, session: counting/pomodoro/escalation/phone policy/milestones, messages, history store); glue `src/ui/focusMode.ts`; views `src/ui/focusViews.ts`; alerts `src/platform/alerts.ts` (Web Audio synth, vibrate, notifications via `public/sw.js`). Thresholds in `FOCUS_CONFIG`.
 - [ ] Phase 5: Polish, history, PWA/offline, onboarding, deploy, README_BN.md
 
 ## Notes
@@ -45,10 +46,11 @@ Full brief: `PROJECT_SPEC.md` (read it before big changes).
 - **Windows Application Control blocks some downloaded native `.node` binaries** (rolldown, rollup). That is why we use Vite 6 + Vitest 3 (esbuild works) and `overrides: rollup → @rollup/wasm-node` in package.json. Don't upgrade to Vite 7+/rolldown without checking. `@napi-rs/canvas` loads fine (used in tests).
 - `scripts/contact-sheet.ts` renders every expression into one PNG: `npx vite-node scripts/contact-sheet.ts out.png`.
 - Dev URL hashes: `#settings`, `#gallery`.
-- Keyboard (desktop): 1–9/0 quick expressions, `[` `]` cycle all, `G` gallery, `L` layout, `D` debug overlay, `,` settings, `B` blink, `S`/`Shift+S` shake, arrows tilt, `K` knock, `U` pickup, `V` face-down toggle, `C` clap, `N` loud, `P` plugged, `O` orientation, Esc closes.
+- Keyboard (desktop): `F` study session start/finish, 1–9/0 quick expressions, `[` `]` cycle all, `G` gallery, `L` layout, `D` debug overlay, `,` settings, `B` blink, `S`/`Shift+S` shake, arrows tilt, `K` knock, `U` pickup, `V` face-down toggle, `C` clap, `N` loud, `P` plugged, `O` orientation, Esc closes.
 - Browser automation: headless Edge + CDP (Node's built-in WebSocket) works; dev builds expose `window.__robo`. In headless, `requestFullscreen` clogs the input pipeline → stub it out in test scripts. Headless viewport at window-size 1280×800 is actually 1250×705.
 - MediaPipe `@mediapipe/tasks-vision` 1.3.0, ES-module WASM build only. Gotcha: in a module worker a second task fails with "ModuleFactory not set" (loader is import()-cached) → `src/vision/detector.ts` imports the loader once and sets `self.ModuleFactory` before every `createFromOptions` (fileset with empty `wasmLoaderPath`). Worker protocol uses request ids (one slot = lost replies).
 - Face-following end-to-end test: build an MJPEG clip from the test photo (moving/zooming) and pass `--use-file-for-fake-video-capture=clip.mjpeg`; use `?vision=cpu` in headless (SwiftShader GPU starves the page).
 - Vision is verified in headless Edge with `--use-fake-device-for-media-stream` + a test photo passed in via CDP (`__robo.vision.analyseImage(blob)`); test photos live in the scratchpad, never in the repo.
+- Focus Mode notes: grace time is held in `pendingMs` and settled as focused or distracted once decided; the page being hidden (other app) counts as looking away after the grace period; `pagehide` saves the running session to history; sessions under 1 min are not stored. Pitch sign for "looking down" is `FOCUS_CONFIG.pitchDownSign` (unverified on a real face looking down). Dev keys while a session runs: `A` away, `J` look away, `H` phone, `Z` drowsy (toggle simulation), `T` +5 min; `F` start/finish. E2E scripts: scratchpad `cdp-focus.mjs` (simulated walk-through) and `cdp-focus-real.mjs` (real detection with a leave clip).
 - Not yet verified on the real Pad 5: motion thresholds (MOTION_CONFIG), sound thresholds, 60 fps, camera thresholds (PRESENCE_CONFIG: closeWidth, smileOn, gaze gains/centre offset), GPU delegate speed.
 - User-facing run instructions: `HOW_TO_RUN_BN.md`.
