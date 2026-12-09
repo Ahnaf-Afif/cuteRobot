@@ -1,0 +1,52 @@
+# CLAUDE.md — Study Companion Robot
+
+Full brief: `PROJECT_SPEC.md` (read it before big changes).
+
+## Key rules
+- **Talk to the user in simple Bangla (Bengali script).** They are not necessarily a programmer: explain how to run/test step by step, minimal jargon. Code/comments in English.
+- **Pure black by default: `#000000`** on html, body, canvas clear and every full-screen surface. Glow must fall off to true black; never tint the background. A test samples canvas pixels (`tests/render.test.ts`).
+- **No sounds** except Focus Mode alerts (switchable off).
+- **Privacy:** all camera/mic/sensor processing on-device; never store/upload frames or audio; no backend, analytics, or external requests at runtime (fonts/models/libs bundled locally).
+- **Graceful fallbacks:** every sensor may be missing/denied → keep working, show a small dismissible Bangla note (`src/ui/toast.ts`).
+- **Performance:** 60 fps eyes on Xiaomi Pad 5; vision throttled and decoupled from render loop.
+- **Burn-in protection:** slow pixel drift of eyes + clock (`src/core/drift.ts`), night/dim mode.
+- Keep core logic (`src/core/**`) free of DOM/browser APIs so it can be reused in a native app and unit-tested.
+- All tunable thresholds live in `src/config.ts`.
+- Work in phases (spec §12). After each phase: stop, report in Bangla with exact test steps for tablet/phone, wait for feedback.
+
+## Layout of the code
+- `src/core/eyes/` — parametric eye model, expression presets, spring tweening engine (pure TS).
+- `src/core/behavior/` — priority behavior system + idle life (blink, saccades, mischief).
+- `src/core/time/` — Bangla/English digit, clock, Gregorian + Bangla (বঙ্গাব্দ, BD revised 2019) date formatting.
+- `src/core/settings.ts` — settings model, defaults, persistence (storage injected, try/catch).
+- `src/render/` — canvas eye renderer.
+- `src/ui/` — DOM: clock, control bar, settings panel, gallery, toasts.
+- `src/platform/` — browser APIs: wake lock, fullscreen, storage.
+- `tests/` — Vitest.
+
+## Commands
+- `npm run dev` (PC: http://localhost:5173), `npm run dev:lan`, `npm run dev:https`
+- `npm test`, `npm run typecheck`, `npm run build`
+
+## Progress
+- [x] Phase 1: Eyes and clock (engine, all expressions, idle life, clock/date + layouts, settings, AMOLED black, drift, responsive, fullscreen, wake lock, gallery)
+- [x] Phase 2: Touch and sensors (core/input/*: touch, motion, sound, environment; core/behavior/reactions.ts; platform/sensors.ts) — awaiting user review on the tablet
+- [ ] Phase 3: Camera — split into steps; after EACH step: git commit, update this list, stop and report in Bangla, wait for "চালিয়ে যাও".
+  - [x] (ক) MediaPipe setup + local models (`npm run models` → public/mediapipe), vision Web Worker, VisionService (camera, throttle/adaptive fps, pause when hidden), `cameraAlwaysOn` setting, camera brightness → LightModel
+  - [ ] (খ) eyes follow the user's face
+  - [ ] (গ) greeting on return, too-close → cross-eyed/surprised, smile mirroring, bored → sleep when nobody around
+  - [ ] (ঘ) debug overlay (camera preview, face box/landmarks, yaw/pitch, scores, fps, sensors)
+- [ ] Phase 4: Focus Mode
+- [ ] Phase 5: Polish, history, PWA/offline, onboarding, deploy, README_BN.md
+
+## Notes
+- Git was not installed on the user's PC (Phase 1–2). From Phase 3 the user wants a git commit after every step.
+- **Windows Application Control blocks some downloaded native `.node` binaries** (rolldown, rollup). That is why we use Vite 6 + Vitest 3 (esbuild works) and `overrides: rollup → @rollup/wasm-node` in package.json. Don't upgrade to Vite 7+/rolldown without checking. `@napi-rs/canvas` loads fine (used in tests).
+- `scripts/contact-sheet.ts` renders every expression into one PNG: `npx vite-node scripts/contact-sheet.ts out.png`.
+- Dev URL hashes: `#settings`, `#gallery`.
+- Keyboard (desktop): 1–9/0 quick expressions, `[` `]` cycle all, `G` gallery, `L` layout, `D` debug overlay, `,` settings, `B` blink, `S`/`Shift+S` shake, arrows tilt, `K` knock, `U` pickup, `V` face-down toggle, `C` clap, `N` loud, `P` plugged, `O` orientation, Esc closes.
+- Browser automation: headless Edge + CDP (Node's built-in WebSocket) works; dev builds expose `window.__robo`. In headless, `requestFullscreen` clogs the input pipeline → stub it out in test scripts. Headless viewport at window-size 1280×800 is actually 1250×705.
+- MediaPipe `@mediapipe/tasks-vision` 1.3.0, ES-module WASM build only. Gotcha: in a module worker a second task fails with "ModuleFactory not set" (loader is import()-cached) → `src/vision/detector.ts` imports the loader once and sets `self.ModuleFactory` before every `createFromOptions` (fileset with empty `wasmLoaderPath`). Worker protocol uses request ids (one slot = lost replies).
+- Vision is verified in headless Edge with `--use-fake-device-for-media-stream` + a test photo passed in via CDP (`__robo.vision.analyseImage(blob)`); test photos live in the scratchpad, never in the repo.
+- Not yet verified on the real Pad 5: motion thresholds (MOTION_CONFIG), sound thresholds, 60 fps.
+- User-facing run instructions: `HOW_TO_RUN_BN.md`.

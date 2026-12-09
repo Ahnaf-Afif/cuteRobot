@@ -1,0 +1,169 @@
+// All tunable numbers live here so they are easy to adjust on the real tablet.
+
+export const EYE_CONFIG = {
+  springStiffness: 170,
+  /** < 1 gives a little overshoot (lively), 1 = no overshoot */
+  springDampingRatio: 0.72,
+  gazeStiffness: 260,
+  blinkMs: 170,
+  blinkSlowMs: 420,
+  /** gaze -1..1 → offset in eye units */
+  gazeRangeX: 0.55,
+  gazeRangeY: 0.38,
+};
+
+export const IDLE_CONFIG = {
+  blinkMinMs: 2000,
+  blinkMaxMs: 6000,
+  doubleBlinkChance: 0.2,
+  saccadeMinMs: 1200,
+  saccadeMaxMs: 4200,
+  saccadeRangeX: 0.38,
+  saccadeRangeY: 0.22,
+  centerReturnChance: 0.35,
+  /** mischief interval (ms) at playfulness 1; divided by playfulness level */
+  mischiefMinMs: 40000,
+  mischiefMaxMs: 90000,
+};
+
+export const RENDER_CONFIG = {
+  /** glow blur radius (fraction of the eye height) at strength 1 */
+  glowRadius: 0.14,
+  /** never let the glow spread beyond this many device pixels */
+  glowMaxPx: 90,
+};
+
+export const DRIFT_CONFIG = {
+  /** maximum drift from the centre, CSS pixels */
+  maxPx: 10,
+  /** pick a new drift target every … */
+  intervalMs: 3 * 60 * 1000,
+  /** how long the move to the new target takes */
+  moveMs: 40 * 1000,
+};
+
+export const NIGHT_CONFIG = {
+  /** auto night mode hours (local time): from … to */
+  startHour: 22,
+  endHour: 6,
+};
+
+export const TOUCH_CONFIG = {
+  /** max movement (CSS px) for something to count as a tap */
+  tapMovePx: 18,
+  tapMaxMs: 320,
+  /** wait this long after a tap to see if a second one follows */
+  doubleTapMs: 280,
+  /** hold still this long → long press (petting starts) */
+  longPressMs: 550,
+  /** finger faster than this (px/s) = dragging, slower = stroking/petting */
+  petMaxSpeed: 900,
+  /** petting this long (s) → love eyes */
+  loveAfterSec: 3,
+  /** taps closer together than this form one "poking" burst */
+  pokeGapMs: 900,
+  annoyedAt: 3,
+  angryAt: 5,
+  ignoreAt: 7,
+  /** how long the robot sulks ("I'm ignoring you") */
+  ignoreMs: 5000,
+  swipeMaxMs: 450,
+};
+
+export const MOTION_CONFIG = {
+  /** linear acceleration (m/s²) that counts as a shake peak */
+  shakePeak: 11,
+  /** peaks needed within shakeWindowMs */
+  shakePeaks: 3,
+  shakeWindowMs: 1000,
+  /** strong shake: peaks above this → longer dizzy */
+  strongShakePeak: 22,
+  /** small sharp spike after stillness = knock on the table */
+  knockMin: 1.6,
+  knockMax: 9,
+  knockSettleMs: 250,
+  /** "still" means linear acceleration below this */
+  stillLevel: 0.45,
+  stillForPickupMs: 3000,
+  pickupLevel: 1.4,
+  pickupSustainMs: 300,
+  /** device z gravity (m/s²) beyond which it's lying flat */
+  flatZ: 8.8,
+  faceDownMs: 2000,
+  flatLongMs: 60000,
+  /** gravity baseline follows slowly so normal desk angle = no tilt */
+  tiltBaselineSec: 8,
+  /** gravity change (fraction of g) for full eye roll */
+  tiltFull: 0.45,
+  /** ignore sensor events closer than this (ms) */
+  minIntervalMs: 15,
+};
+
+export const LIGHT_CONFIG = {
+  /** lux below this → dark room */
+  darkLux: 8,
+  brightLux: 25,
+  /** camera brightness (0..1) thresholds, used in Phase 3 */
+  darkCam: 0.12,
+  brightCam: 0.22,
+  /** a reading must persist this long before switching */
+  holdMs: 10000,
+};
+
+export const SOUND_CONFIG = {
+  /** analyse audio level this often */
+  intervalMs: 50,
+  /** sudden loud: dB above the running background AND above absolute floor */
+  loudJumpDb: 22,
+  loudMinDb: -28,
+  /** clap: very short peak that drops back quickly */
+  clapMaxMs: 160,
+  clapJumpDb: 18,
+  /** noisy room: level above this for noisyForMs */
+  noisyDb: -32,
+  noisyForMs: 60000,
+  cooldownMs: 2500,
+};
+
+export const BATTERY_CONFIG = {
+  low: 0.15,
+  /** level must recover above this to clear "low" (hysteresis) */
+  lowClear: 0.2,
+};
+
+export const MOOD_CONFIG = {
+  /** no interaction this long → bored */
+  boredAfterMs: 15 * 60 * 1000,
+  /** late night: sleepy after this long without interaction */
+  nightSleepyAfterMs: 5 * 60 * 1000,
+  /** late night: falls asleep after this long */
+  nightSleepAfterMs: 30 * 60 * 1000,
+  /** hours considered "late night" (for mood) */
+  lateStart: 23,
+  lateEnd: 5,
+  morningStart: 5,
+  morningEnd: 10,
+  /** active after midnight this long → gentle "rest" hint */
+  restHintAfterMs: 60 * 60 * 1000,
+};
+
+export const VISION_CONFIG = {
+  /** face analysis rate (frames per second); lowered automatically if the device is slow */
+  faceFps: 8,
+  minFps: 3,
+  /** phone (object) detection interval */
+  phoneIntervalMs: 1000,
+  cameraWidth: 640,
+  cameraHeight: 480,
+  /** if inference takes more than this share of the frame interval, slow down */
+  loadLimit: 0.5,
+};
+
+export const UI_CONFIG = {
+  controlBarHideMs: 4000,
+  /** corner hot-zone size as a fraction of the shorter screen side */
+  cornerZone: 0.14,
+  swipeMinPx: 60,
+  toastMs: 8000,
+  galleryStepMs: 2600,
+};
