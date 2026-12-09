@@ -1,4 +1,4 @@
-import { BATTERY_CONFIG, LIGHT_CONFIG, MOOD_CONFIG } from '../../config';
+import { BATTERY_CONFIG, LIGHT_CONFIG, MOOD_CONFIG, PRESENCE_CONFIG } from '../../config';
 import type { ExpressionName } from '../eyes/expressions';
 
 // ---------------- light ----------------
@@ -76,6 +76,8 @@ export interface MoodInput {
   sinceInteractionMs: number;
   batteryLow: boolean;
   dark: boolean | null;
+  /** camera on: how long nobody has been seen (ms); omit when the camera is off */
+  nobodyMs?: number;
 }
 
 const inLate = (h: number) => {
@@ -89,9 +91,12 @@ export function isMorning(h: number) { return h >= MOOD_CONFIG.morningStart && h
 export function computeMood(m: MoodInput): ExpressionName {
   const late = inLate(m.hour);
   const sleepyTime = late || m.dark === true;
+  const nobody = m.nobodyMs ?? -1;
   if (sleepyTime && m.sinceInteractionMs >= MOOD_CONFIG.nightSleepAfterMs) return 'sleeping';
+  if (nobody >= PRESENCE_CONFIG.nobodySleepMs) return 'sleeping';
   if (sleepyTime && m.sinceInteractionMs >= MOOD_CONFIG.nightSleepyAfterMs) return 'sleepy';
   if (m.batteryLow) return 'sleepy';
+  if (nobody >= PRESENCE_CONFIG.nobodyBoredMs) return 'bored';
   if (m.sinceInteractionMs >= MOOD_CONFIG.boredAfterMs) return 'bored';
   return 'neutral';
 }

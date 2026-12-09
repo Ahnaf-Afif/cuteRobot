@@ -270,18 +270,22 @@ async function setMic(on: boolean, userAction: boolean) {
 }
 
 // ---------- camera (on-device vision, numbers only) ----------
-const presence = new PresenceTracker();
+const presence = new PresenceTracker((present, now) => {
+  if (gallery.isOpen) return;
+  if (present) reactions.userAppeared(now); else reactions.userLeft();
+});
 const vision = new VisionService((r) => {
   light.pushCamera(r.t, r.brightness);
   presence.push(r);
+  if (presence.present && r.face && !gallery.isOpen) reactions.face(r.face, r.t);
 });
 
 async function setCamera(on: boolean, userAction: boolean) {
-  if (!on) { vision.stop(); presence.reset(); return; }
+  if (!on) { vision.stop(); presence.reset(); reactions.cameraOff(); return; }
   const L = t();
   if (userAction) toast(L.cameraLoading, { ms: 4000 });
   const st = await vision.start();
-  if (st === 'running') { if (userAction) toast(L.cameraOn); return; }
+  if (st === 'running') { reactions.cameraOn(performance.now()); if (userAction) toast(L.cameraOn); return; }
   if (st === 'off') return; // turned off again while loading
   toast(st === 'insecure' ? L.cameraInsecure : st === 'unsupported' ? L.cameraUnsupported : st === 'denied' ? L.cameraDenied : L.cameraError);
   store.set({ cameraAlwaysOn: false });
@@ -340,9 +344,15 @@ window.addEventListener('keyup', (e) => {
 function updateMood(now: number, date: Date) {
   light.expire(now);
   const batteryLow = S.batteryReactions && battery.low;
+  // camera on: a face in front of the robot counts as "someone is here"
+  const camera = vision.status === 'running' || vision.status === 'paused';
+  const seen = camera ? (presence.present ? now : reactions.lastSeen) : -Infinity;
+  const sinceInteractionMs = now - Math.max(reactions.lastInteraction, seen);
+  const nobodyMs = camera ? sinceInteractionMs : undefined;
   behavior.baseMood = S.timeMood
-    ? computeMood({ hour: date.getHours(), sinceInteractionMs: now - reactions.lastInteraction, batteryLow, dark: light.dark })
-    : batteryLow ? 'sleepy' : 'neutral';
+    ? computeMood({ hour: date.getHours(), sinceInteractionMs, batteryLow, dark: light.dark, nobodyMs })
+    // time-of-day mood off: only battery and "nobody around" count
+    : computeMood({ hour: 12, sinceInteractionMs: 0, batteryLow, dark: null, nobodyMs });
   if (batteryLow && battery.level !== null) {
     battEl.style.display = '';
     battEl.textContent = `🔋 ${Math.round(battery.level * 100)}%`;
@@ -428,7 +438,7 @@ function debugText(fps: number, night: boolean) {
     `mic: ${mic.status} level=${f(sound.level)}dB bg=${f(sound.background)}dB`,
     `camera: ${vision.status} ${vision.info.backend}/${vision.info.delegate} ${f(vision.fps)}fps ${f(vision.inferMs, 0)}ms` +
       `  face: ${vision.last?.face ? 'yes' : 'no'}  phone: ${vision.last?.phone ? f(vision.last.phone.score, 2) : '-'}`,
-    `presence: ${presence.present} gaze=(${f(presence.gaze.x, 2)}, ${f(presence.gaze.y, 2)})`,
+    `presence: ${presence.present} gaze=(${f(presence.gaze.x, 2)}, ${f(presence.gaze.y, 2)})  close: ${reactions.isClose}  smiling: ${reactions.isSmiling}`,
     `idle: ${Math.round((performance.now() - reactions.lastInteraction) / 1000)}s`,
   ].join('\n');
 }

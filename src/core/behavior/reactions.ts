@@ -1,5 +1,7 @@
-import { MOOD_CONFIG, TOUCH_CONFIG } from '../../config';
+import { MOOD_CONFIG, PRESENCE_CONFIG, TOUCH_CONFIG } from '../../config';
 import type { EyeEngine } from '../eyes/engine';
+import type { ExpressionName } from '../eyes/expressions';
+import type { FaceObservation } from '../vision/types';
 import type { BatteryEvent } from '../input/environment';
 import { isMorning } from '../input/environment';
 import type { MotionEvent } from '../input/motion';
@@ -32,6 +34,16 @@ export class Reactions {
   private lateSince = -1;
   private restHinted = false;
   private greetedDay = '';
+  private flat = false;
+  // camera
+  /** last time someone was known to be in front of the camera (ms) */
+  lastSeen = 0;
+  private close = false;
+  private closeSince = -1;
+  private smiling = false;
+  private smileSince = -1;
+  private lastSmileBack = -Infinity;
+  private camExpr: ExpressionName | null = null;
 
   constructor(private b: Behavior, private e: EyeEngine, private hooks: ReactionHooks) {}
 
@@ -187,6 +199,7 @@ export class Reactions {
         break;
       case 'faceDown':
         this.faceDown = true;
+        this.camExpr = null;
         this.b.request('sensor', 'sleeping');
         break;
       case 'faceDownEnd':
@@ -197,9 +210,12 @@ export class Reactions {
         break;
       case 'flatLong':
         // lying on its back for a while: relaxed, looking up at the ceiling
+        this.flat = true;
+        this.camExpr = null;
         this.b.request('sensor', 'sleepy', undefined, { gaze: { x: 0, y: -0.9 } });
         break;
       case 'flatEnd':
+        this.flat = false;
         if (!this.faceDown) this.b.clear('sensor');
         break;
     }
@@ -230,6 +246,104 @@ export class Reactions {
         break;
       case 'quiet':
         break;
+    }
+  }
+
+  // ---------------- camera (numbers from on-device vision) ----------------
+
+  /** Camera switched on/off. While on, `lastSeen` is when someone was last around. */
+  cameraOn(now: number) {
+    this.lastSeen = now;
+    this.resetFaceState();
+  }
+
+  cameraOff() {
+    this.resetFaceState();
+    this.syncCamExpr();
+  }
+
+  /** The user appeared in front of the camera. Greets if they were away for a while. */
+  userAppeared(now: number) {
+    const awayMs = now - this.lastSeen;
+    this.lastSeen = now;
+    if (this.faceDown) return;
+    if (this.interaction(now)) return; // woke up / morning greeting already played
+    if (awayMs >= PRESENCE_CONFIG.greetAfterMs && !this.ignoring) {
+      this.b.play([
+        { ms: 350, expr: 'surprised', blink: 'single' },
+        { ms: 1300, expr: 'veryHappy', impulse: 'bounce' },
+        { ms: 500, expr: 'happy', blink: 'single' },
+      ]);
+    }
+  }
+
+  userLeft() {
+    this.resetFaceState();
+    this.syncCamExpr();
+  }
+
+  /** Every vision result that has a face, while the user counts as present. */
+  face(f: FaceObservation, now: number) {
+    this.lastSeen = now;
+    if (this.faceDown) return;
+    const C = PRESENCE_CONFIG;
+
+    // too close → surprised, then cross-eyed until they back off
+    const wantClose = this.close ? f.w > C.closeEndWidth : f.w > C.closeWidth;
+    if (wantClose && !this.close) {
+      if (this.closeSince < 0) this.closeSince = now;
+      if (now - this.closeSince >= C.closeHoldMs) {
+        this.close = true;
+        if (this.b.activeLayer !== 'reaction') this.b.play([{ ms: 500, expr: 'surprised', impulse: 'jolt' }]);
+      }
+    } else if (!wantClose) {
+      this.closeSince = -1;
+      this.close = false;
+    }
+
+    // smile → smile back (held while they keep smiling)
+    const wantSmile = this.smiling ? f.smile > C.smileOff : f.smile > C.smileOn;
+    if (wantSmile && !this.smiling) {
+      if (this.smileSince < 0) this.smileSince = now;
+      if (now - this.smileSince >= C.smileHoldMs) {
+        this.smiling = true;
+        if (now - this.lastSmileBack >= C.smileCooldownMs && this.b.activeLayer !== 'reaction' && !this.ignoring) {
+          this.lastSmileBack = now;
+          this.b.play([{ ms: 900, expr: 'veryHappy', impulse: 'hop' }]);
+        }
+      }
+    } else if (!wantSmile) {
+      this.smileSince = -1;
+      this.smiling = false;
+    }
+
+    this.syncCamExpr();
+  }
+
+  get isClose() { return this.close; }
+  get isSmiling() { return this.smiling; }
+
+  private resetFaceState() {
+    this.close = false;
+    this.closeSince = -1;
+    this.smiling = false;
+    this.smileSince = -1;
+  }
+
+  /** Keep the sensor layer in step with what the camera sees (without stealing it from motion). */
+  private syncCamExpr() {
+    const want: ExpressionName | null = this.faceDown || this.flat || this.ignoring
+      ? null
+      : this.close ? 'crossEyed' : this.smiling ? 'happy' : null;
+    const cur = this.b.layerExpr('sensor');
+    if (want) {
+      if (cur !== want && (cur === null || cur === this.camExpr)) {
+        this.b.request('sensor', want, undefined, want === 'crossEyed' ? { gaze: { x: 0, y: 0 } } : {});
+        this.camExpr = want;
+      }
+    } else if (this.camExpr) {
+      if (cur === this.camExpr) this.b.clear('sensor');
+      this.camExpr = null;
     }
   }
 

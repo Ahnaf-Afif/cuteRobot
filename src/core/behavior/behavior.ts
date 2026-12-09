@@ -64,6 +64,9 @@ export class Behavior {
     return null;
   }
 
+  /** The expression currently requested on a layer, or null. */
+  layerExpr(layer: Layer): ExpressionName | null { return this.reqs[layer]?.expr ?? null; }
+
   /** Show an expression on a layer for durationMs (omit = until cleared). */
   request(layer: Layer, expr: ExpressionName, durationMs?: number, opts: { gaze?: { x: number; y: number } } = {}) {
     if (this.script && PRIORITY[layer] >= PRIORITY[this.script.layer] && layer !== 'idle') this.script = null;

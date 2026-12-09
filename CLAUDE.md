@@ -31,10 +31,10 @@ Full brief: `PROJECT_SPEC.md` (read it before big changes).
 ## Progress
 - [x] Phase 1: Eyes and clock (engine, all expressions, idle life, clock/date + layouts, settings, AMOLED black, drift, responsive, fullscreen, wake lock, gallery)
 - [x] Phase 2: Touch and sensors (core/input/*: touch, motion, sound, environment; core/behavior/reactions.ts; platform/sensors.ts) — awaiting user review on the tablet
-- [ ] Phase 3: Camera — split into steps; after EACH step: git commit, update this list, stop and report in Bangla, wait for "চালিয়ে যাও".
+- [ ] Phase 3: Camera — split into steps; after EACH step: git commit + update this list. (User later said: finish the remaining Phase 3 steps in one go, then report once.)
   - [x] (ক) MediaPipe setup + local models (`npm run models` → public/mediapipe), vision Web Worker, VisionService (camera, throttle/adaptive fps, pause when hidden), `cameraAlwaysOn` setting, camera brightness → LightModel
   - [x] (খ) eyes follow the user's face (`core/vision/presence.ts`: presence hysteresis + smoothed gaze; x flipped because the camera image is not mirrored; touch gaze wins). Debug switch `?vision=cpu`.
-  - [ ] (গ) greeting on return, too-close → cross-eyed/surprised, smile mirroring, bored → sleep when nobody around
+  - [x] (গ) greeting on return, too-close → cross-eyed/surprised, smile mirroring, bored → sleep when nobody around (`Reactions.userAppeared/userLeft/face`; camera expressions sit on the sensor layer and never steal it from motion; `computeMood({ nobodyMs })`; thresholds in `PRESENCE_CONFIG`)
   - [ ] (ঘ) debug overlay (camera preview, face box/landmarks, yaw/pitch, scores, fps, sensors)
 - [ ] Phase 4: Focus Mode
 - [ ] Phase 5: Polish, history, PWA/offline, onboarding, deploy, README_BN.md
