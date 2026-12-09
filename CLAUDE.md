@@ -40,7 +40,7 @@ Full brief: `PROJECT_SPEC.md` (read it before big changes).
 - [ ] Phase 5: Polish, history, PWA/offline, onboarding, deploy, README_BN.md
 
 ## Notes
-- Git was not installed on the user's PC (Phase 1–2). From Phase 3 the user wants a git commit after every step.
+- From Phase 3 the user wants a git commit after every step. Git for Windows installed via winget (user approved); it may not be on PATH in old shells → use `C:\Program Files\Git\cmd\git.exe`. Repo-local identity "Study Robot Dev <robot@localhost>" (user's choice; don't use their personal email). In PowerShell 5 write the commit message to a file and use `git commit -F <file>` (here-strings get mangled).
 - **Windows Application Control blocks some downloaded native `.node` binaries** (rolldown, rollup). That is why we use Vite 6 + Vitest 3 (esbuild works) and `overrides: rollup → @rollup/wasm-node` in package.json. Don't upgrade to Vite 7+/rolldown without checking. `@napi-rs/canvas` loads fine (used in tests).
 - `scripts/contact-sheet.ts` renders every expression into one PNG: `npx vite-node scripts/contact-sheet.ts out.png`.
 - Dev URL hashes: `#settings`, `#gallery`.
