@@ -127,6 +127,15 @@ export class AlertAudio {
       case 'blip': // wink
         this.tone(t, 1500, 0.06, 'sine', v * 0.8);
         break;
+      case 'raspberry': // "pbbbt!" back at a funny face
+        for (let i = 0; i < 9; i++) this.tone(t + i * 0.035, i % 2 ? 150 : 175, 0.05, 'sawtooth', v * 0.35);
+        break;
+      case 'pop': // puffed cheeks
+        this.tone(t, 300, 0.1, 'sine', v, 1200);
+        break;
+      case 'tada': // game won
+        seq([523.3, 659.3, 784, 1046.5], 0.09, 0.3);
+        break;
     }
   }
 

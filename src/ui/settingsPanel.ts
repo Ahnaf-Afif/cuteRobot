@@ -131,6 +131,7 @@ export class SettingsPanel {
       row(L.batteryReactions, this.toggle((st) => st.batteryReactions, (v) => set({ batteryReactions: v }))),
       row(L.timeMood, this.toggle((st) => st.timeMood, (v) => set({ timeMood: v }))),
       row(L.cameraAlwaysOn, this.toggle((st) => st.cameraAlwaysOn, (v) => set({ cameraAlwaysOn: v }))),
+      row(L.playReactions, this.toggle((st) => st.playReactions, (v) => set({ playReactions: v }))),
     ));
 
     // ---- other ----

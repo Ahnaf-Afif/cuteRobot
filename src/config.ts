@@ -202,6 +202,8 @@ export const VISION_CONFIG = {
 export const GESTURE_CONFIG = {
   /** the same gesture is answered at most this often */
   cooldownMs: 3000,
+  /** at most one reply this often (one face can trigger several gestures at once) */
+  replyGapMs: 1800,
   /** ভেংচি / funny face: scrunched nose or mouth pulled to one side */
   sillyOn: 0.45, sillyOff: 0.25, sillyHoldMs: 300,
   browsOn: 0.55, browsOff: 0.35, browsHoldMs: 300,
@@ -226,6 +228,28 @@ export const GESTURE_CONFIG = {
   highFiveSize: 0.38,
   /** peekaboo: hands this big hid the face, and the face came back within … */
   peekHandSize: 0.22, peekMaxMs: 8000, peekMinMs: 700,
+};
+
+/** games and "I'm bored, play with me!" */
+export const GAME_CONFIG = {
+  /** "Copy me": rounds, time per round, pause between rounds */
+  copyRounds: 5,
+  copyRoundMs: 10000,
+  copyPauseMs: 1800,
+  /** staring contest: the robot gives up (blinks) after a random time in this range */
+  stareMinMs: 15000,
+  stareMaxMs: 25000,
+  /** eyes this closed in any frame = the user blinked */
+  stareBlink: 0.5,
+  /** no face this long during the staring contest = looked away */
+  stareLostMs: 2500,
+  /** someone is in front of the camera but has not played for this long → bored, invite */
+  boredAfterMs: 90000,
+  /** then invite again every … , at most this many times in a row */
+  inviteEveryMs: 75000,
+  maxInvites: 3,
+  /** an invitation is answered by a wave / thumbs up within … */
+  inviteAnswerMs: 15000,
 };
 
 export const PRESENCE_CONFIG = {

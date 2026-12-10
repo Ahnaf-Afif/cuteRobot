@@ -58,6 +58,8 @@ export interface Settings {
   timeMood: boolean;
   /** camera outside Focus Mode (face following etc.); default off to save battery */
   cameraAlwaysOn: boolean;
+  /** camera on: copy the user's faces and hand signs, invite to play when bored */
+  playReactions: boolean;
 
   // ---- Focus Mode ----
   focusType: SessionType;
@@ -123,6 +125,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   batteryReactions: true,
   timeMood: true,
   cameraAlwaysOn: false,
+  playReactions: true,
   focusType: 'free',
   pomodoroFocusMin: 25,
   pomodoroBreakMin: 5,
@@ -199,6 +202,7 @@ export function sanitize(raw: unknown): Settings {
     batteryReactions: bool(r.batteryReactions, d.batteryReactions),
     timeMood: bool(r.timeMood, d.timeMood),
     cameraAlwaysOn: bool(r.cameraAlwaysOn, d.cameraAlwaysOn),
+    playReactions: bool(r.playReactions, d.playReactions),
     focusType: oneOf(r.focusType, SESSION_TYPES, d.focusType),
     pomodoroFocusMin: int(r.pomodoroFocusMin, 5, 120, d.pomodoroFocusMin),
     pomodoroBreakMin: int(r.pomodoroBreakMin, 1, 30, d.pomodoroBreakMin),

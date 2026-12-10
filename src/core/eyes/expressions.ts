@@ -27,7 +27,7 @@ export const EXPRESSION_NAMES = [
   'neutral', 'blink', 'doubleBlink', 'happy', 'veryHappy', 'love', 'excited', 'surprised',
   'curious', 'skeptical', 'annoyed', 'angry', 'sad', 'worried', 'sleepy', 'sleeping', 'yawn',
   'dizzy', 'winkLeft', 'winkRight', 'squint', 'bored', 'searching', 'focused', 'proud',
-  'pleading', 'crossEyed', 'knockedOut',
+  'pleading', 'crossEyed', 'knockedOut', 'silly', 'puffy', 'stare',
 ] as const;
 
 export type ExpressionName = (typeof EXPRESSION_NAMES)[number];
@@ -78,6 +78,15 @@ const list: Expression[] = [
     eyes: { scale: 0.9 }, face: { spacing: 1.5 }, anim: 'tremble', blink: 'rare', stiffness: 260,
   },
   { name: 'knockedOut', eyes: { cross: 1, scale: 0.95 }, face: { dy: 0.05 }, anim: 'dizzy', blink: 'none' },
+  // play: making a face back (one eye squeezed shut, the other big and goofy)
+  {
+    name: 'silly', left: { h: 0.14, w: 0.92, r: 0.5, rot: 0.22, smile: 0.3 }, right: { scale: 1.26, r: 0.5, lid: 0, x: 0.05 },
+    face: { tilt: 0.16, gazeX: -0.25, dy: -0.03 }, anim: 'tremble', blink: 'none', stiffness: 280,
+  },
+  // puffed cheeks: squashed, round eyes pushed apart
+  { name: 'puffy', eyes: { w: 1.02, h: 0.78, r: 0.5, scale: 1.1, smile: 0.12 }, face: { spacing: 1.62, dy: -0.02 }, anim: 'pulse', blink: 'rare', stiffness: 220 },
+  // staring contest: wide open, never blinks
+  { name: 'stare', eyes: { w: 0.9, h: 1.08, r: 0.42, scale: 1.08, lid: 0.03 }, blink: 'none', stiffness: 200 },
 ];
 
 export const EXPRESSIONS: Record<ExpressionName, Expression> = Object.fromEntries(

@@ -12,12 +12,18 @@ import { SoundAnalyzer } from './core/input/sound';
 import { TouchInterpreter, type TouchGesture } from './core/input/touch';
 import { computeLayout, type Layout } from './core/layout';
 import { FrameLimiter, QualityGovernor } from './core/quality';
-import { QUALITY_CONFIG, VISION_CONFIG } from './config';
+import { GESTURE_CONFIG, QUALITY_CONFIG, VISION_CONFIG } from './config';
 import { LAYOUT_MODES, SettingsStore, type Settings } from './core/settings';
 import { enterFullscreen, fullscreenSupported, isStandalone, safeLocalStorage, toggleFullscreen, WakeLockKeeper } from './platform/screen';
 import { MicMeter, MotionSensor, screenAngle, watchAmbientLight, watchBattery, type SensorStatus } from './platform/sensors';
 import { VisionService } from './platform/vision';
 import { PresenceTracker } from './core/vision/presence';
+import { PlayGestures, type PlayGesture } from './core/vision/gestures';
+import type { VisionResult } from './core/vision/types';
+import { BoredInviter, Game, type GameCmd, type GameKind } from './core/behavior/games';
+import { PLAY_REPLIES, pickLine } from './core/behavior/play';
+import { SpeechBubble } from './ui/bubble';
+import { PlaySheet } from './ui/playSheet';
 import { browserLayerFactory, EyeRenderer, hexToRgb } from './render/eyeRenderer';
 import { ClockView } from './ui/clock';
 import { ControlBar } from './ui/controlBar';
@@ -26,7 +32,7 @@ import { FocusMode } from './ui/focusMode';
 import { HistoryStore } from './core/focus/history';
 import { facingScreen, type FocusState } from './core/focus/detector';
 import { AlertAudio } from './platform/alerts';
-import { ROBOT_SOUNDS, SoundCues } from './core/behavior/sounds';
+import { EXPRESSION_SOUNDS, ROBOT_SOUNDS, SoundCues } from './core/behavior/sounds';
 import { ROBOT_SOUND_CONFIG } from './config';
 import { canInstall, initPwa, justUpdated, promptInstall } from './platform/pwa';
 import { HistoryView } from './ui/historyView';
@@ -98,7 +104,11 @@ const focus = new FocusMode({
   releaseCamera: () => { if (!S.cameraAlwaysOn) void setCamera(false, false); },
   openFocusSettings: () => openSettings(true),
   openHistory: () => openHistory(),
-  onChange: () => { bar.build(); behavior.playfulness = playfulness(); },
+  onChange: () => {
+    bar.build();
+    behavior.playfulness = playfulness();
+    if (game && focus.active) runGame(game.stop()); // studying beats playing
+  },
 });
 document.body.append(...focus.elements);
 
@@ -117,8 +127,13 @@ const onboarding = new Onboarding({
 });
 document.body.append(onboarding.el);
 
+const playSheet = new PlaySheet();
+document.body.append(playSheet.el);
+const bubble = new SpeechBubble();
+document.body.append(bubble.el);
+
 /** a full-screen panel is open: the robot ignores gestures and shortcut keys */
-const overlayOpen = () => gallery.isOpen || focus.panelOpen || historyView.isOpen || onboarding.isOpen;
+const overlayOpen = () => gallery.isOpen || focus.panelOpen || historyView.isOpen || onboarding.isOpen || playSheet.isOpen;
 
 /** calmer idle mischief while studying */
 const playfulness = () => (focus.active ? Math.min(S.playfulness, 1) : S.playfulness) as Settings['playfulness'];
@@ -127,6 +142,7 @@ const bar = new ControlBar({
   startStudy: () => focus.openStart(),
   settings: () => openSettings(),
   history: () => openHistory(),
+  play: () => openPlay(),
   layout: () => cycleLayout(1),
   fullscreen: async () => {
     if (!fullscreenSupported() || !(await toggleFullscreen())) toast(t().noFullscreen, { once: 'nofs' });
@@ -255,6 +271,11 @@ function onGesture(g: TouchGesture) {
   }
   if (overlayOpen()) return;
   if ((g.type === 'tap' || g.type === 'doubleTap') && bar.visible) { bar.hide(); return; }
+  // the robot asked to play and got tapped: yes!
+  if ((g.type === 'tap' || g.type === 'doubleTap') && !game && playAllowed()) {
+    const kind = inviter.accept(now);
+    if (kind) { reactions.interaction(now); void startGame(kind); return; }
+  }
   if (!S.touchReactions) { reactions.interaction(now); return; }
   reactions.touch(g, now);
 }
@@ -340,6 +361,7 @@ const vision = new VisionService((r) => {
   presence.push(r);
   if (presence.present && r.face && !gallery.isOpen) reactions.face(r.face, r.t);
   focus.pushVision(r);
+  onPlayVision(r);
 });
 
 /** Focus Mode turns the camera on even when "camera always on" is off */
@@ -353,7 +375,11 @@ async function cameraForFocus(): Promise<boolean> {
 }
 
 async function setCamera(on: boolean, userAction: boolean) {
-  if (!on) { vision.stop(); presence.reset(); reactions.cameraOff(); lastPhone.checked = -1; return; }
+  if (!on) {
+    vision.stop(); presence.reset(); reactions.cameraOff(); lastPhone.checked = -1; play.reset();
+    if (game) runGame(game.stop());
+    return;
+  }
   const L = t();
   if (userAction) toast(L.cameraLoading, { ms: 4000 });
   const st = await vision.start();
@@ -361,6 +387,97 @@ async function setCamera(on: boolean, userAction: boolean) {
   if (st === 'off') return; // turned off again while loading
   toast(st === 'insecure' ? L.cameraInsecure : st === 'unsupported' ? L.cameraUnsupported : st === 'denied' ? L.cameraDenied : L.cameraError);
   store.set({ cameraAlwaysOn: false });
+}
+
+// ---------- play: copy faces and hand signs, little games, "I'm bored" ----------
+const play = new PlayGestures();
+const inviter = new BoredInviter();
+let game: Game | null = null;
+/** the camera was switched on only for the game: switch it off afterwards */
+let gameCamera = false;
+let lastReply = -Infinity;
+/** last hand-model run (debug overlay) */
+let lastHand: VisionResult['hand'] & object | null = null;
+let lastHandT = -1;
+
+/** the robot may answer faces and hand signs right now */
+const playAllowed = () => S.playReactions && !focus.active && !panel.isOpen && !overlayOpen() && !reactions.isFaceDown && !gallery.isOpen;
+
+function onPlayVision(r: VisionResult) {
+  if (r.hand !== undefined) { lastHandT = r.t; lastHand = r.hand ?? null; }
+  const gs = play.push(r);
+  if (game) {
+    for (const g of gs) runGame(game?.gesture(g, r.t) ?? []);
+    if (game) runGame(game.face(r.face, r.t));
+    return;
+  }
+  playGestures(gs, r.t);
+}
+
+function playGestures(gs: PlayGesture[], now: number) {
+  if (!gs.length || !playAllowed()) return;
+  // an answer to "I'm bored, play with me?"
+  for (const g of gs) {
+    const kind = inviter.answer(g, now);
+    if (kind) { reactions.interaction(now); void startGame(kind); return; }
+  }
+  reactions.interaction(now);
+  inviter.interacted();
+  if (now - lastReply < GESTURE_CONFIG.replyGapMs) return;
+  lastReply = now;
+  const reply = PLAY_REPLIES[gs[0]];
+  behavior.play(reply.steps);
+  bubble.show(pickLine(reply.say));
+  // its sound now (the frame loop's gaps would often swallow it)
+  const k = reply.steps[0].expr ? EXPRESSION_SOUNDS[reply.steps[0].expr] : undefined;
+  if (k && S.robotSounds) { cues.played(k, now); audio.sfx(k, robotVolume()); }
+}
+
+function runGame(cmds: GameCmd[]) {
+  for (const c of cmds) {
+    if (c.type === 'say') bubble.show(c.text, c.ms);
+    else if (c.type === 'play') behavior.play(c.steps);
+    else if (c.type === 'hold') { if (c.expr) behavior.request('reaction', c.expr, 60_000); else behavior.clear('reaction'); }
+    else if (c.type === 'win') audio.sfx('tada', S.robotSounds ? robotVolume() : 0);
+    else if (c.type === 'end') endGame();
+  }
+}
+
+async function startGame(kind: GameKind) {
+  if (focus.active) return;
+  if (game) runGame(game.stop());
+  if (vision.status !== 'running') {
+    toast(t().cameraLoading, { ms: 4000 });
+    if (!(await cameraForFocus())) { toast(t().playNeedsCamera, { ms: 3000 }); return; }
+    gameCamera = !S.cameraAlwaysOn;
+  }
+  if (focus.active) return; // a study session started while the camera was loading
+  play.reset();
+  inviter.interacted();
+  game = new Game(kind, { hands: vision.info.hands });
+  vision.maxFps = kind === 'stare' ? VISION_CONFIG.faceFps : vision.maxFps;
+  runGame(game.start(performance.now()));
+}
+
+function robotVolume() {
+  return S.robotVolume * (effectiveBrightness(S, new Date().getHours(), light.dark).night ? ROBOT_SOUND_CONFIG.nightVolume : 1);
+}
+
+function endGame() {
+  game = null;
+  bubble.hide();
+  lastReply = performance.now();
+  reactions.interaction(performance.now());
+  if (gameCamera) {
+    gameCamera = false;
+    if (!S.cameraAlwaysOn && !focus.active) void setCamera(false, false);
+  }
+}
+
+function openPlay() {
+  if (gallery.isOpen) gallery.close();
+  bar.hide();
+  playSheet.open(game?.kind ?? null, (k) => void startGame(k), () => { if (game) runGame(game.stop()); });
 }
 
 // ---------- keyboard (desktop testing) ----------
@@ -374,6 +491,8 @@ window.addEventListener('keydown', (e) => {
     if (onboarding.isOpen) onboarding.close();
     else if (historyView.isOpen) historyView.close();
     else if (focus.sheet.isOpen) focus.sheet.close();
+    else if (playSheet.isOpen) playSheet.close();
+    else if (game) runGame(game.stop());
     else if (panel.isOpen) panel.close();
     else if (gallery.isOpen) gallery.close();
     else bar.hide();
@@ -399,6 +518,7 @@ window.addEventListener('keydown', (e) => {
   } else if (k === 'g') gallery.toggle();
   else if (k === 'l') cycleLayout(1);
   else if (k === 'i') openHistory();
+  else if (k === 'y') openPlay();
   else if (k === 'd') debug.toggle();
   else if (k === ',') openSettings();
   else if (k === 'b') engine.blink();
@@ -429,7 +549,18 @@ function updateMood(now: number, date: Date) {
   const batteryLow = S.batteryReactions && battery.low;
   updateBatteryBadge(batteryLow);
   // camera analyses: full rate while studying, fewer otherwise
-  vision.maxFps = focus.active ? VISION_CONFIG.faceFps : economy() ? VISION_CONFIG.economyFps : VISION_CONFIG.idleFps;
+  // (the staring contest needs every blink)
+  vision.maxFps = focus.active || game?.kind === 'stare' ? VISION_CONFIG.faceFps : economy() ? VISION_CONFIG.economyFps : VISION_CONFIG.idleFps;
+  // bored and someone is there: ask to play
+  const camOn = vision.status === 'running';
+  const night = effectiveBrightness(S, date.getHours(), light.dark).night;
+  const invite = inviter.update(now, {
+    present: camOn && presence.present,
+    idleMs: now - reactions.lastInteraction,
+    allowed: playAllowed() && !game && !night && !bar.visible,
+    hands: vision.info.hands,
+  });
+  if (invite) runGame(invite);
   const studyMood = focus.mood;
   if (studyMood) { behavior.baseMood = studyMood; return; }
   // camera on: a face in front of the robot counts as "someone is here"
@@ -479,6 +610,13 @@ function frame(now: number) {
 
   touch.tick(now);
   reactions.update(now);
+  // hand signs only when someone may play (the hand model costs time)
+  vision.wantHands = !focus.active && (S.playReactions || game !== null);
+  if (game) {
+    // (the Play sheet itself may stay open over a running game: it can stop it)
+    if (focus.active || panel.isOpen || gallery.isOpen || focus.panelOpen || historyView.isOpen || onboarding.isOpen) runGame(game.stop());
+    else runGame(game.update(now));
+  }
   if (now - lastMood > 1000) { lastMood = now; updateMood(now, date); }
 
   // eyes follow the user's face (a finger on the screen wins)
@@ -528,6 +666,10 @@ function frame(now: number) {
   }
 
   focus.update(now, layout, off, brightness, date);
+  if (bubble.visible) {
+    if (focus.active || panel.isOpen || overlayOpen()) bubble.hide();
+    else bubble.place(layout, off, brightness);
+  }
   if (now - lastClock > 200) {
     lastClock = now;
     // face-down = minimal screen; while studying the Focus Mode display has its own small clock
@@ -566,11 +708,20 @@ function debugText(fps: number, night: boolean) {
     faceLine(),
     `phone: ${lastPhone.checked < 0 ? '-' : lastPhone.score === null ? 'none' : f(lastPhone.score, 2)}` +
       (lastPhone.checked < 0 ? '' : `  (checked ${f((now - lastPhone.checked) / 1000)}s ago)`),
+    handLine(),
     `presence: ${presence.present} gaze=(${f(presence.gaze.x, 2)}, ${f(presence.gaze.y, 2)})  close: ${reactions.isClose}  smiling: ${reactions.isSmiling}`,
 
     focus.debugText(now),
     `idle: ${Math.round((now - reactions.lastInteraction) / 1000)}s  nobody: ${vision.status === 'running' && !presence.present ? Math.round((now - reactions.lastSeen) / 1000) + 's' : '-'}`,
   ].join('\n');
+
+  function handLine() {
+    const info = vision.info;
+    const hs = !info.hands ? `off${info.handError ? ' (' + info.handError + ')' : ''}`
+      : lastHandT < 0 ? '-' : !lastHand ? 'none' : `${lastHand.sign} ${f(lastHand.score, 2)} size=${f(lastHand.size, 2)}`;
+    return `hand: ${hs}${lastHandT >= 0 ? `  (${f((now - lastHandT) / 1000)}s ago)` : ''}  game: ${game ? game.kind + ' ' + game.score + '/' + game.round : '-'}` +
+      `  invite: ${inviter.offer ? inviter.offer.game + '→' + inviter.offer.answer : '-'}`;
+  }
 
   function faceLine() {
     const fc = vision.status === 'running' ? vision.last?.face : null;
@@ -596,7 +747,8 @@ if (onboarding.needed && !location.hash) onboarding.open();
 else if (!updated) setTimeout(() => toast(t().hint, { once: 'hint', ms: 6000 }), 1500);
 
 // Dev only: expose internals for automated browser checks.
-if (import.meta.env.DEV) Object.assign(window, { __robo: { engine, behavior, reactions, touch, bar, vision, store, presence, focus, history, historyView, onboarding, audio } });
+if (import.meta.env.DEV) Object.assign(window, { __robo: { engine, behavior, reactions, touch, bar, vision, store, presence, focus, history, historyView, onboarding, audio,
+  play: { gestures: (gs: PlayGesture[]) => { const n = performance.now(); if (game) for (const g of gs) runGame(game?.gesture(g, n) ?? []); else playGestures(gs, n); }, startGame, stopGame: () => game && runGame(game.stop()), get game() { return game; }, inviter, bubble, openPlay } } });
 
 // Dev shortcuts: open with #settings or #gallery in the URL.
 if (location.hash === '#settings') openSettings();

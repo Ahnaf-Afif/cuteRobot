@@ -5,10 +5,11 @@ import type { ExpressionName } from '../eyes/expressions';
 
 export type RobotSound =
   | 'chirp' | 'giggle' | 'aww' | 'trill' | 'boop' | 'eep' | 'grr' | 'hmph'
-  | 'womp' | 'wobble' | 'yawn' | 'bonk' | 'hm' | 'purr' | 'blip';
+  | 'womp' | 'wobble' | 'yawn' | 'bonk' | 'hm' | 'purr' | 'blip' | 'raspberry' | 'pop' | 'tada';
 
 export const ROBOT_SOUNDS: readonly RobotSound[] = [
   'chirp', 'giggle', 'aww', 'trill', 'boop', 'eep', 'grr', 'hmph', 'womp', 'wobble', 'yawn', 'bonk', 'hm', 'purr', 'blip',
+  'raspberry', 'pop', 'tada',
 ];
 
 /** expressions without an entry stay silent (blinks, sleeping, neutral, …) */
@@ -30,6 +31,8 @@ export const EXPRESSION_SOUNDS: Partial<Record<ExpressionName, RobotSound>> = {
   squint: 'purr',
   winkLeft: 'blip',
   winkRight: 'blip',
+  silly: 'raspberry',
+  puffy: 'pop',
 };
 
 /**
@@ -48,8 +51,13 @@ export class SoundCues {
     if (!s) return null;
     if (now - this.lastAny < this.cfg.minGapMs) return null;
     if (now - (this.lastBy.get(s) ?? -Infinity) < this.cfg.sameGapMs) return null;
+    this.played(s, now);
+    return s;
+  }
+
+  /** a sound played directly (a reply to the user's gesture): counts for the gaps */
+  played(s: RobotSound, now: number) {
     this.lastAny = now;
     this.lastBy.set(s, now);
-    return s;
   }
 }
