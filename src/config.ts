@@ -185,17 +185,47 @@ export const VISION_CONFIG = {
   faceFps: 8,
   minFps: 3,
   /** outside a study session (camera only for following the face): fewer analyses */
-  idleFps: 5,
+  idleFps: 6,
   /** battery saver */
   economyFps: 3,
   /** phone (object) detection interval */
   phoneIntervalMs: 1000,
   /** hand-sign model (wave, thumbs up…) at most this often (ms), only outside study sessions */
-  handIntervalMs: 220,
+  handIntervalMs: 150,
   cameraWidth: 640,
   cameraHeight: 480,
   /** if inference takes more than this share of the frame interval, slow down */
   loadLimit: 0.5,
+};
+
+/** play: face gestures and hand signs the robot answers (blendshape scores 0..1) */
+export const GESTURE_CONFIG = {
+  /** the same gesture is answered at most this often */
+  cooldownMs: 3000,
+  /** ভেংচি / funny face: scrunched nose or mouth pulled to one side */
+  sillyOn: 0.45, sillyOff: 0.25, sillyHoldMs: 300,
+  browsOn: 0.55, browsOff: 0.35, browsHoldMs: 300,
+  /** wink: one eye closed this much while the other stays open (longer than a blink) */
+  winkClosed: 0.6, winkOpen: 0.3, winkHoldMs: 280,
+  /** MediaPipe's "left eye" is the user's left; the robot copies it on the same screen side */
+  winkMirror: false,
+  puffOn: 0.45, puffOff: 0.25, puffHoldMs: 400,
+  kissOn: 0.6, kissOff: 0.4, kissHoldMs: 400,
+  mouthOpenOn: 0.5, mouthOpenOff: 0.3, mouthOpenHoldMs: 350,
+  /** mouth open this long = a yawn (yawns are catching!) */
+  yawnHoldMs: 1800,
+  laughSmile: 0.6, laughJaw: 0.3, laughHoldMs: 300,
+  frownOn: 0.4, frownOff: 0.25, frownHoldMs: 600,
+  /** nod / head shake: head turns back and forth at least this many degrees, twice, within the window */
+  nodDeg: 6, shakeDeg: 9, swingWindowMs: 1600, swingCount: 2,
+  /** hand signs: model score and hand frames in a row */
+  handMinScore: 0.6, handFrames: 2,
+  /** open palm held this long = "hi" */
+  waveHoldMs: 450,
+  /** open palm this big (close to the camera) = high five */
+  highFiveSize: 0.38,
+  /** peekaboo: hands this big hid the face, and the face came back within … */
+  peekHandSize: 0.22, peekMaxMs: 8000, peekMinMs: 700,
 };
 
 export const PRESENCE_CONFIG = {
