@@ -12,6 +12,9 @@ export interface ControlActions {
   togglePause: () => void;
   finish: () => void;
   session: () => { active: boolean; paused: boolean; inBreak: boolean };
+  /** master sound switch */
+  soundOn: () => boolean;
+  toggleSound: () => void;
 }
 
 /** Minimal control bar that appears on a corner tap / two-finger tap and fades out. */
@@ -39,6 +42,7 @@ export class ControlBar {
         button(pauseLabel, () => { a.togglePause(); this.build(); }, 'primary'),
         button('⏹ ' + L.finish, () => { this.hide(); a.finish(); }),
         button('⚙ ' + L.settings, () => { this.hide(); a.settings(); }),
+        this.soundButton(),
         button('⛶ ' + L.fullscreen, a.fullscreen),
       );
       return;
@@ -48,8 +52,15 @@ export class ControlBar {
       button('📊 ' + L.history, () => { this.hide(); a.history(); }),
       button('⚙ ' + L.settings, () => { this.hide(); a.settings(); }),
       button('▦ ' + L.layout, a.layout),
+      this.soundButton(),
       button('⛶ ' + L.fullscreen, a.fullscreen),
     );
+  }
+
+  private soundButton() {
+    const L = t();
+    const on = this.actions.soundOn();
+    return button(on ? '🔊 ' + L.soundBtnOn : '🔇 ' + L.soundBtnOff, () => { this.actions.toggleSound(); this.build(); });
   }
 
   get visible() { return this.el.classList.contains('show'); }

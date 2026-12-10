@@ -89,6 +89,13 @@ export interface Settings {
   celebrationSound: boolean;
   /** a day counts for the streak with at least this much focused time */
   streakTargetMin: number;
+  /** warn when just sitting and looking at the screen instead of the book */
+  idleCheck: boolean;
+  /** master switch: no sound at all when off (control bar 🔊 / 🔇) */
+  soundOn: boolean;
+  /** short robot sounds for reactions (smile, surprise, fear…) */
+  robotSounds: boolean;
+  robotVolume: number;
 }
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
@@ -138,6 +145,10 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   milestones: true,
   celebrationSound: false,
   streakTargetMin: 30,
+  idleCheck: true,
+  soundOn: true,
+  robotSounds: true,
+  robotVolume: 0.5,
 });
 
 export interface StorageLike {
@@ -210,6 +221,10 @@ export function sanitize(raw: unknown): Settings {
     milestones: bool(r.milestones, d.milestones),
     celebrationSound: bool(r.celebrationSound, d.celebrationSound),
     streakTargetMin: int(r.streakTargetMin, 5, 600, d.streakTargetMin),
+    idleCheck: bool(r.idleCheck, d.idleCheck),
+    soundOn: bool(r.soundOn, d.soundOn),
+    robotSounds: bool(r.robotSounds, d.robotSounds),
+    robotVolume: num(r.robotVolume, 0, 1, d.robotVolume),
   };
 }
 

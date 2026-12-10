@@ -20,7 +20,7 @@ export class SettingsPanel {
   constructor(
     private store: SettingsStore,
     private actions: {
-      openGallery: () => void; toggleDebug: () => void; onClose: () => void; testSound: () => void;
+      openGallery: () => void; toggleDebug: () => void; onClose: () => void; testSound: () => void; testRobotSound: () => void;
       openHistory: () => void; openOnboarding: () => void; canInstall: () => boolean; install: () => void;
     },
   ) {
@@ -112,6 +112,14 @@ export class SettingsPanel {
       )),
     ));
 
+    // ---- sound ----
+    inner.append(section(L.secSound,
+      row(L.soundOn, this.toggle((st) => st.soundOn, (v) => set({ soundOn: v }))),
+      row(L.robotSounds, this.toggle((st) => st.robotSounds, (v) => { set({ robotSounds: v }); if (v) this.actions.testRobotSound(); })),
+      row(L.robotVolume, this.slider(0, 1, 0.05, (st) => st.robotVolume, (v) => set({ robotVolume: v })),
+        button(L.testSound, () => this.actions.testRobotSound())),
+    ));
+
     // ---- focus mode ----
     inner.append(this.focusSection(set));
 
@@ -179,6 +187,7 @@ export class SettingsPanel {
       row(L.sensitivity, this.choice((['relaxed', 'normal', 'strict'] as const).map((x) => [x, L.sensNames[x]] as [string, string]),
         (st) => st.sensitivity, (v) => set({ sensitivity: v as Settings['sensitivity'] }))),
       row(L.graceSec, n(5, 120, 5, 'graceSec')),
+      row(L.idleCheck, this.toggle((st) => st.idleCheck, (v) => set({ idleCheck: v }))),
       row(L.phonePolicy, this.choice((['ask', 'allowed', 'distraction'] as const).map((x) => [x, L.phoneNames[x]] as [string, string]),
         (st) => st.phonePolicy, (v) => set({ phonePolicy: v as Settings['phonePolicy'] }))),
       row(L.phoneAllowMin, n(5, 120, 5, 'phoneAllowMin')),

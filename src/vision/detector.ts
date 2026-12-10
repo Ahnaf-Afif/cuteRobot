@@ -135,6 +135,7 @@ function reduceFace(r: FaceLandmarkerResult): FaceObservation | null {
     ...pose,
     eyesClosed: (score('eyeBlinkLeft') + score('eyeBlinkRight')) / 2,
     smile: (score('mouthSmileLeft') + score('mouthSmileRight')) / 2,
+    lookDown: (score('eyeLookDownLeft') + score('eyeLookDownRight')) / 2,
     points,
   };
 }

@@ -24,8 +24,10 @@ import { ControlBar } from './ui/controlBar';
 import { DebugOverlay } from './ui/debugOverlay';
 import { FocusMode } from './ui/focusMode';
 import { HistoryStore } from './core/focus/history';
-import type { FocusState } from './core/focus/detector';
+import { facingScreen, type FocusState } from './core/focus/detector';
 import { AlertAudio } from './platform/alerts';
+import { ROBOT_SOUNDS, SoundCues } from './core/behavior/sounds';
+import { ROBOT_SOUND_CONFIG } from './config';
 import { canInstall, initPwa, justUpdated, promptInstall } from './platform/pwa';
 import { HistoryView } from './ui/historyView';
 import { Onboarding } from './ui/onboarding';
@@ -80,6 +82,7 @@ const panel = new SettingsPanel(store, {
   toggleDebug: () => debug.toggle(),
   onClose: () => { previewRenderer = null; },
   testSound: () => { audio.unlock(); audio.play(S.alertSound, 1, S.alertSoundOn ? S.alertVolume : 0); },
+  testRobotSound: () => { audio.unlock(); audio.sfx(ROBOT_SOUNDS[Math.floor(Math.random() * ROBOT_SOUNDS.length)], S.robotSounds ? S.robotVolume : 0); },
   openHistory: () => openHistory(),
   openOnboarding: () => onboarding.open(),
   canInstall,
@@ -131,6 +134,13 @@ const bar = new ControlBar({
   togglePause: () => focus.togglePause(),
   finish: () => focus.finish(),
   session: () => ({ active: focus.active, paused: focus.paused, inBreak: focus.inBreak }),
+  soundOn: () => S.soundOn,
+  toggleSound: () => {
+    audio.unlock();
+    store.set({ soundOn: !S.soundOn });
+    toast(S.soundOn ? '🔊 ' + t().soundBtnOn : '🔇 ' + t().soundBtnOff, { ms: 1500 });
+    if (S.soundOn && S.robotSounds) audio.sfx('chirp', S.robotVolume);
+  },
 });
 document.body.append(bar.el);
 
@@ -171,6 +181,7 @@ function applySettings() {
   document.body.style.background = S.bgColor;
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', S.bgColor);
   behavior.playfulness = playfulness();
+  audio.muted = !S.soundOn;
   resize();
 }
 
@@ -222,6 +233,7 @@ function onFirstInteraction() {
   // iOS-style permission prompts need a gesture; harmless elsewhere
   if (S.motionReactions && motionSensor.status !== 'ok') void setMotion(true);
   mic.resume();
+  audio.unlock(); // browsers allow sound only after a tap
 }
 
 const touch = new TouchInterpreter(onGesture, () => ({ w: innerWidth, h: innerHeight }));
@@ -371,7 +383,7 @@ window.addEventListener('keydown', (e) => {
   const now = performance.now();
   // dev: simulate what the camera would see during a session
   if (import.meta.env.DEV && focus.active) {
-    const sim: Record<string, FocusState> = { a: 'away', j: 'lookingAway', h: 'onPhone', z: 'drowsy' };
+    const sim: Record<string, FocusState> = { a: 'away', j: 'lookingAway', h: 'onPhone', z: 'drowsy', w: 'idle' };
     if (sim[k]) { focus.simulate(sim[k]); e.preventDefault(); return; }
     if (k === 't') { focus.devAdvance(5 * 60_000); e.preventDefault(); return; }
   }
@@ -446,6 +458,8 @@ let fpsT = last;
 let renderFps = 0;
 let lastDebugText = 0;
 const limiter = new FrameLimiter();
+const cues = new SoundCues();
+let lastExpr = '';
 const quality = new QualityGovernor();
 
 /** battery saver: low battery and not charging, or lying face down */
@@ -483,6 +497,17 @@ function frame(now: number) {
   const faceDown = reactions.isFaceDown;
   const brightness = faceDown ? bright.value * 0.25 : bright.value;
   const off = drift.update(now, S.burnInDrift);
+  // robot sounds: when the face changes because of something the user did (not while studying)
+  const ex = engine.expressionName;
+  if (ex !== lastExpr) {
+    lastExpr = ex;
+    const layer = behavior.activeLayer;
+    if (S.robotSounds && !focus.active && !gallery.isOpen && !panel.isOpen && (layer === 'reaction' || layer === 'sensor')) {
+      const k = cues.next(ex, now);
+      if (k) audio.sfx(k, S.robotVolume * (bright.night ? ROBOT_SOUND_CONFIG.nightVolume : 1));
+    }
+  }
+
   const opts = { eyeColor: S.eyeColor, bgColor: S.bgColor, glow: S.glow && !faceDown && quality.glowScale > 0, glowStrength: S.glowStrength * quality.glowScale, brightness };
 
   if (panel.isOpen && previewRenderer) {
@@ -551,7 +576,7 @@ function debugText(fps: number, night: boolean) {
     const fc = vision.status === 'running' ? vision.last?.face : null;
     if (!fc) return 'face: -';
     return `face: w=${f(fc.w, 2)} yaw=${f(fc.yaw, 0)}° pitch=${f(fc.pitch, 0)}° roll=${f(fc.roll, 0)}°` +
-      `  eyesClosed=${f(fc.eyesClosed, 2)} smile=${f(fc.smile, 2)}`;
+      `  eyesClosed=${f(fc.eyesClosed, 2)} smile=${f(fc.smile, 2)} lookDown=${f(fc.lookDown ?? 0, 2)}${facingScreen(fc) ? ' (looking at screen)' : ''}`;
   }
 }
 
@@ -571,7 +596,7 @@ if (onboarding.needed && !location.hash) onboarding.open();
 else if (!updated) setTimeout(() => toast(t().hint, { once: 'hint', ms: 6000 }), 1500);
 
 // Dev only: expose internals for automated browser checks.
-if (import.meta.env.DEV) Object.assign(window, { __robo: { engine, behavior, reactions, touch, bar, vision, store, presence, focus, history, historyView, onboarding } });
+if (import.meta.env.DEV) Object.assign(window, { __robo: { engine, behavior, reactions, touch, bar, vision, store, presence, focus, history, historyView, onboarding, audio } });
 
 // Dev shortcuts: open with #settings or #gallery in the URL.
 if (location.hash === '#settings') openSettings();

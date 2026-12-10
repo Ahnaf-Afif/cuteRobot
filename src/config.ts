@@ -57,6 +57,15 @@ export const QUALITY_CONFIG = {
   tier1Glow: 0.5,
 };
 
+export const ROBOT_SOUND_CONFIG = {
+  /** at least this long between two robot sounds */
+  minGapMs: 1200,
+  /** the same sound not again within … */
+  sameGapMs: 4000,
+  /** robot sounds are quieter in night mode */
+  nightVolume: 0.5,
+};
+
 export const DRIFT_CONFIG = {
   /** maximum drift from the centre, CSS pixels */
   maxPx: 10,
@@ -265,9 +274,21 @@ export const FOCUS_CONFIG = {
   /** no vision result for this long = camera stalled (freeze, don't punish) */
   stallMs: 5000,
 
+  // ---- "not studying": facing the tablet screen with the eyes NOT looking down at a book ----
+  // Absolute camera angles (not relative to the calibration), because the calibration may
+  // have been done while just sitting. Reading a book on the desk = head and/or eyes down.
+  /** face turned less than this left/right (deg) … */
+  idleYawMax: 18,
+  /** … and tilted up/down less than this (deg) … */
+  idlePitchMax: 12,
+  /** … and eyes looking down less than this (0..1 eyeLookDown) = looking at the screen */
+  idleLookDownMax: 0.4,
+
   // ---- grace periods at "normal" sensitivity (away / looking away come from settings) ----
   gracePhoneMs: 5000,
   graceDrowsyMs: 5000,
+  /** "just sitting, not studying": looking at the robot screen instead of the book this long */
+  graceIdleMs: 30000,
   /** must look focused this long before counting as back */
   backToFocusMs: 1500,
   /** sensitivity: grace periods × graceScale, head limits × angleScale */

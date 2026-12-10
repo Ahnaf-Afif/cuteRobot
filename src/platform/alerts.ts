@@ -1,12 +1,16 @@
-// Focus Mode alerts: generated sounds (Web Audio, no files), vibration and
-// system notifications. These are the ONLY sounds the app makes, and every one
-// of them can be switched off in the settings.
+// Sounds (all generated with Web Audio, no files), vibration and system
+// notifications. Two kinds of sound: Focus Mode alerts and short robot
+// reaction sounds. Each can be switched off, and `muted` (the 🔊/🔇 master
+// switch) silences everything.
+import type { RobotSound } from '../core/behavior/sounds';
 import type { AlertSound } from '../core/settings';
 
 type Wave = OscillatorType;
 
 export class AlertAudio {
   private ctx: AudioContext | null = null;
+  /** master switch off: no sound at all */
+  muted = false;
 
   /** Call from a user gesture (the "start" tap): browsers only allow audio after one. */
   unlock() {
@@ -25,7 +29,7 @@ export class AlertAudio {
   /** strength 1 = soft (level 2), 2 = stronger (level 3) */
   play(kind: AlertSound, strength: 1 | 2, volume: number) {
     const ctx = this.ctx;
-    if (!ctx || volume <= 0) return;
+    if (!ctx || volume <= 0 || this.muted) return;
     if (ctx.state === 'suspended') void ctx.resume();
     const v = Math.min(1, volume) * (strength === 2 ? 0.55 : 0.32);
     const repeats = strength === 2 ? 3 : 1;
@@ -57,10 +61,73 @@ export class AlertAudio {
   /** short happy arpeggio (only if "celebration sound" is on; default off) */
   celebrate(volume: number) {
     const ctx = this.ctx;
-    if (!ctx || volume <= 0) return;
+    if (!ctx || volume <= 0 || this.muted) return;
     const v = Math.min(1, volume) * 0.25;
     const t = ctx.currentTime + 0.02;
     [523.3, 659.3, 784, 1046.5].forEach((f, i) => this.tone(t + i * 0.09, f, 0.35, 'sine', v));
+  }
+
+  /** short robot reaction sound (cute beeps, like a small robot's voice) */
+  sfx(kind: RobotSound, volume: number) {
+    const ctx = this.ctx;
+    if (!ctx || volume <= 0 || this.muted) return;
+    if (ctx.state === 'suspended') void ctx.resume();
+    const v = Math.min(1, volume) * 0.22;
+    const t = ctx.currentTime + 0.01;
+    const seq = (notes: number[], step: number, dur: number, type: Wave = 'sine', g = v) =>
+      notes.forEach((f, i) => this.tone(t + i * step, f, dur, type, g));
+    switch (kind) {
+      case 'chirp': // happy
+        this.tone(t, 880, 0.11, 'sine', v, 1320);
+        this.tone(t + 0.1, 1320, 0.12, 'sine', v * 0.9, 1760);
+        break;
+      case 'giggle': // very happy / laughing
+        seq([1046, 1318, 1046, 1318, 1568], 0.075, 0.07);
+        break;
+      case 'aww': // love
+        this.tone(t, 660, 0.28, 'triangle', v, 600, 0.03);
+        this.tone(t + 0.22, 520, 0.4, 'triangle', v * 0.9, 470, 0.03);
+        break;
+      case 'trill': // excited
+        seq([784, 880, 988, 1175, 1318, 1568], 0.05, 0.06);
+        break;
+      case 'boop': // surprised
+        this.tone(t, 420, 0.2, 'sine', v, 980);
+        break;
+      case 'eep': // scared (face too close)
+        this.tone(t, 1400, 0.09, 'sine', v, 1900);
+        this.tone(t + 0.12, 1500, 0.12, 'sine', v, 2100);
+        break;
+      case 'grr': // angry
+        this.tone(t, 130, 0.35, 'sawtooth', v * 0.45, 95, 0.03);
+        break;
+      case 'hmph': // annoyed
+        this.tone(t, 320, 0.18, 'triangle', v, 210);
+        break;
+      case 'womp': // sad
+        this.tone(t, 440, 0.32, 'triangle', v, 330, 0.03);
+        this.tone(t + 0.3, 330, 0.5, 'triangle', v * 0.9, 220, 0.03);
+        break;
+      case 'wobble': // dizzy
+        seq([620, 720, 600, 700, 580, 680], 0.06, 0.07, 'sine', v * 0.8);
+        break;
+      case 'yawn':
+        this.tone(t, 520, 0.75, 'sine', v * 0.8, 240, 0.15);
+        break;
+      case 'bonk': // knocked out
+        this.tone(t, 1250, 0.05, 'square', v * 0.25);
+        this.tone(t + 0.04, 200, 0.22, 'triangle', v, 90);
+        break;
+      case 'hm': // curious
+        this.tone(t, 500, 0.22, 'sine', v * 0.8, 700, 0.03);
+        break;
+      case 'purr': // pleased (being held)
+        seq([230, 250, 230, 250], 0.09, 0.1, 'triangle', v * 0.7);
+        break;
+      case 'blip': // wink
+        this.tone(t, 1500, 0.06, 'sine', v * 0.8);
+        break;
+    }
   }
 
   private tone(t: number, freq: number, dur: number, type: Wave, gain: number, sweepTo?: number, attack = 0.01) {

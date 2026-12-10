@@ -15,6 +15,8 @@ export interface FaceObservation {
   eyesClosed: number;
   /** 0..1 average of mouthSmileLeft/Right */
   smile: number;
+  /** 0..1 how far the eyes look down (eyeLookDown blendshapes): high = reading a book on the desk */
+  lookDown?: number;
   /** a few landmarks (normalised x,y pairs) for the debug overlay only */
   points?: number[];
 }

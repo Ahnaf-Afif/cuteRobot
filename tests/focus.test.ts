@@ -10,7 +10,7 @@ import { formatDuration, formatTimer } from '../src/core/time/format';
 import type { FaceObservation, VisionResult } from '../src/core/vision/types';
 
 const face = (o: Partial<FaceObservation> = {}): FaceObservation => ({
-  cx: 0.5, cy: 0.45, w: 0.25, h: 0.3, yaw: 0, pitch: 0, roll: 0, eyesClosed: 0.1, smile: 0, ...o,
+  cx: 0.5, cy: 0.45, w: 0.25, h: 0.3, yaw: 0, pitch: 0, roll: 0, eyesClosed: 0.1, smile: 0, lookDown: 0.6, ...o,
 });
 const res = (t: number, f: FaceObservation | null, extra: Partial<VisionResult> = {}): VisionResult =>
   ({ t, face: f, brightness: 0.5, inferMs: 10, ...extra });
@@ -83,6 +83,40 @@ describe('focus detector', () => {
     expect(d.state).toBe('focused');
     feed(d, t, 2000, face({ yaw: 60 }));
     expect(d.state).toBe('lookingAway');
+  });
+
+  it('just sitting and looking at the screen (not the book) → idle after its grace', () => {
+    const { d } = rig();
+    const staring = face({ pitch: 3, lookDown: 0.15 });
+    let t = feed(d, 0, 2000, face());
+    t = feed(d, t, C.graceIdleMs - 2000, staring);
+    expect(d.state).toBe('focused');
+    t = feed(d, t, 4000, staring);
+    expect(d.state).toBe('idle');
+    // back to the book → focused again
+    feed(d, t, 3000, face());
+    expect(d.state).toBe('focused');
+  });
+
+  it('reading: head tilted down or eyes down is never idle', () => {
+    const { d } = rig();
+    let t = feed(d, 0, 60_000, face({ pitch: 20, lookDown: 0.1 }));
+    expect(d.state).toBe('focused');
+    t = feed(d, t, 60_000, face({ pitch: 2, lookDown: 0.7 }));
+    expect(d.state).toBe('focused');
+  });
+
+  it('short looks at the robot while reading do not add up to idle', () => {
+    const { d } = rig();
+    let t = 0;
+    for (let i = 0; i < 20; i++) { t = feed(d, t, 10_000, face({ pitch: 3, lookDown: 0.15 })); t = feed(d, t, 4000, face()); }
+    expect(d.state).toBe('focused');
+  });
+
+  it('idle check can be switched off', () => {
+    const d = new FocusDetector({ sensitivity: 'normal', graceSec: 20, idleCheck: false });
+    feed(d, 0, 120_000, face({ pitch: 3, lookDown: 0.15 }));
+    expect(d.state).toBe('focused');
   });
 
   it('sensitivity scales the grace period', () => {

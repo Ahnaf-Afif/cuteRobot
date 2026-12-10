@@ -38,13 +38,13 @@ export interface FocusDeps {
 type Stage = 'idle' | 'starting' | 'calibrating' | 'session';
 
 const LEVEL1_EXPR: Record<FocusState, ExpressionName | null> = {
-  focused: null, away: 'searching', lookingAway: 'worried', drowsy: 'worried', onPhone: 'skeptical',
+  focused: null, away: 'searching', lookingAway: 'worried', drowsy: 'worried', onPhone: 'skeptical', idle: 'skeptical',
 };
 const LEVEL1_MSG: Record<FocusState, MsgKey> = {
-  focused: 'lookingAway', away: 'away', lookingAway: 'lookingAway', drowsy: 'drowsy', onPhone: 'onPhone',
+  focused: 'lookingAway', away: 'away', lookingAway: 'lookingAway', drowsy: 'drowsy', onPhone: 'onPhone', idle: 'idle',
 };
 
-const detOpts = (s: Settings) => ({ sensitivity: s.sensitivity, graceSec: s.graceSec });
+const detOpts = (s: Settings) => ({ sensitivity: s.sensitivity, graceSec: s.graceSec, idleCheck: s.idleCheck });
 
 export class FocusMode {
   readonly sheet = new StartSheet();

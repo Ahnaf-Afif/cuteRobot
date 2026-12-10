@@ -3,7 +3,8 @@ import type { Sensitivity } from '../settings';
 import type { FaceObservation, VisionResult } from '../vision/types';
 import { Calibrator, type Baseline } from './calibration';
 
-export type FocusState = 'focused' | 'away' | 'lookingAway' | 'onPhone' | 'drowsy';
+/** idle = just sitting and looking at the robot screen, not at the book */
+export type FocusState = 'focused' | 'away' | 'lookingAway' | 'onPhone' | 'drowsy' | 'idle';
 /** can't judge right now → keep the last state, maybe show a hint */
 export type Uncertain = 'dark' | 'partial' | 'stalled' | null;
 
@@ -11,6 +12,8 @@ export interface DetectorOptions {
   sensitivity: Sensitivity;
   /** grace before away / looking away counts (s, before sensitivity scaling) */
   graceSec: number;
+  /** notice "just sitting, looking at the screen" (off for people who study on another screen) */
+  idleCheck?: boolean;
 }
 
 /**
@@ -94,6 +97,7 @@ export class FocusDetector {
       case 'lookingAway': return this.opts.graceSec * 1000 * k;
       case 'onPhone': return C.gracePhoneMs * k;
       case 'drowsy': return C.graceDrowsyMs * k;
+      case 'idle': return C.graceIdleMs * k;
       default: return 0;
     }
   }
@@ -133,6 +137,7 @@ export class FocusDetector {
       else if (isPartial(f)) { this.uncertain = 'partial'; raw = null; }
       else if (this.drowsy(f, now)) raw = 'drowsy';
       else if (this.headAway()) raw = 'lookingAway';
+      else if (this.opts.idleCheck !== false && facingScreen(f)) raw = 'idle';
       else raw = 'focused';
     } else {
       this.closed = false;
@@ -228,6 +233,11 @@ export class FocusDetector {
     this.stateSince = now;
     this.onChange(s, prev, now);
   }
+}
+
+/** looking straight at the tablet (the robot), not down at a book or notebook */
+export function facingScreen(f: FaceObservation) {
+  return Math.abs(f.yaw) < C.idleYawMax && Math.abs(f.pitch) < C.idlePitchMax && (f.lookDown ?? 0) < C.idleLookDownMax;
 }
 
 function isPartial(f: FaceObservation) {

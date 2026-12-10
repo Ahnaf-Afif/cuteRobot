@@ -5,7 +5,7 @@ import type { Lang } from '../time/format';
 
 export type MsgKey =
   | 'milestone' | 'milestoneHour' | 'personalBest' | 'target' | 'encourage' | 'welcomeBack'
-  | 'away' | 'lookingAway' | 'drowsy' | 'onPhone' | 'level2' | 'level3'
+  | 'away' | 'lookingAway' | 'idle' | 'drowsy' | 'onPhone' | 'level2' | 'level3'
   | 'phoneDown' | 'breakStart' | 'longBreakStart' | 'breakTip' | 'breakEnd'
   | 'summaryGreat' | 'summaryGood' | 'summaryShort' | 'summaryHard';
 
@@ -59,6 +59,7 @@ const BN: Record<MsgKey, string[]> = {
   ],
   away: ['কোথায় গেলে? 👀', 'আমি অপেক্ষা করছি… 🙂'],
   lookingAway: ['ফোকাস ফিরিয়ে আনো 🙂', 'এদিকে তাকাও, বইটা ডাকছে 📖'],
+  idle: ['পড়ছ না তো! বইটা খোলো 📖', 'আমার দিকে না, বইয়ের দিকে তাকাও 🙂', 'বসে আছ, কিন্তু পড়ছ কি? 🤔'],
   drowsy: ['ঘুম পাচ্ছে? একটু পানি খাও 💧', 'চোখ বন্ধ হয়ে আসছে… একটু উঠে হাঁটো 🚶'],
   onPhone: ['ফোনটা একটু রাখো তো 📵', 'ফোন পরে, পড়া আগে 🙂'],
   level2: ['ফিরে এসো প্লিজ 🥺', 'একটু মন দাও না 🥺'],
@@ -105,6 +106,7 @@ const EN: Record<MsgKey, string[]> = {
   welcomeBack: ["There you are! 🙂", "Welcome back! Let's continue 📚", 'I missed you 😊'],
   away: ['Where did you go? 👀', "I'm waiting… 🙂"],
   lookingAway: ['Bring your focus back 🙂', 'Look here, your book is calling 📖'],
+  idle: ["You're not studying! Open your book 📖", 'Look at your book, not at me 🙂', "You're sitting here… but are you studying? 🤔", 'Time only counts while you read 📚'],
   drowsy: ['Sleepy? Drink some water 💧', 'Eyes closing… take a short walk 🚶'],
   onPhone: ['Put the phone down for a bit 📵', 'Phone later, study first 🙂'],
   level2: ['Please come back 🥺', 'Just a little more focus 🥺'],
