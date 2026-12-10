@@ -19,6 +19,11 @@ const MODELS = [
     file: 'efficientdet_lite0.tflite',
     url: 'https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/int8/1/efficientdet_lite0.tflite',
   },
+  {
+    // hand signs: wave, thumbs up/down, victory, I-love-you, fist, pointing up
+    file: 'gesture_recognizer.task',
+    url: 'https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task',
+  },
 ];
 
 mkdirSync(wasmDst, { recursive: true });

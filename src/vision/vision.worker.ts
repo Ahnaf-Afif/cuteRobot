@@ -5,10 +5,10 @@ import { Detector } from './detector';
 /** every request carries an id; the reply echoes it */
 export type ToWorker =
   | { id: number; type: 'init'; base: string; cpuOnly: boolean }
-  | { id: number; type: 'frame'; bitmap: ImageBitmap; t: number; phone: boolean };
+  | { id: number; type: 'frame'; bitmap: ImageBitmap; t: number; phone: boolean; hand: boolean };
 
 export type FromWorker =
-  | { id: number; type: 'ready'; delegate: 'GPU' | 'CPU'; phone: boolean; phoneError: string }
+  | { id: number; type: 'ready'; delegate: 'GPU' | 'CPU'; phone: boolean; phoneError: string; hands: boolean; handError: string }
   | { id: number; type: 'error'; message: string }
   | { id: number; type: 'result'; result: import('../core/vision/types').VisionResult };
 
@@ -24,7 +24,7 @@ ctx.onmessage = async (e: MessageEvent<ToWorker>) => {
     try {
       detector ??= Detector.create({ base: msg.base, cpuOnly: msg.cpuOnly });
       const d = await detector;
-      post({ id: msg.id, type: 'ready', delegate: d.delegate, phone: d.hasPhoneDetector, phoneError: d.phoneError });
+      post({ id: msg.id, type: 'ready', delegate: d.delegate, phone: d.hasPhoneDetector, phoneError: d.phoneError, hands: d.hasHands, handError: d.handError });
     } catch (err) {
       detector = null;
       post({ id: msg.id, type: 'error', message: errText(err) });
@@ -35,7 +35,7 @@ ctx.onmessage = async (e: MessageEvent<ToWorker>) => {
     try {
       if (!detector) throw new Error('not initialised');
       const d = await detector;
-      post({ id: msg.id, type: 'result', result: d.process(msg.bitmap, msg.t, msg.phone) });
+      post({ id: msg.id, type: 'result', result: d.process(msg.bitmap, msg.t, msg.phone, msg.hand) });
     } catch (err) {
       post({ id: msg.id, type: 'error', message: errText(err) });
     } finally {

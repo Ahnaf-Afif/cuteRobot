@@ -6,9 +6,11 @@ import type { FromWorker, ToWorker } from '../vision/vision.worker';
 
 export type VisionStatus = 'off' | 'loading' | 'running' | 'paused' | 'denied' | 'unsupported' | 'insecure' | 'error';
 
+interface InitInfo { delegate: 'GPU' | 'CPU'; phone: boolean; phoneError: string; hands: boolean; handError: string }
+
 interface Backend {
-  init(base: string, cpuOnly: boolean): Promise<{ delegate: 'GPU' | 'CPU'; phone: boolean; phoneError: string }>;
-  process(bitmap: ImageBitmap, t: number, phone: boolean): Promise<VisionResult>;
+  init(base: string, cpuOnly: boolean): Promise<InitInfo>;
+  process(bitmap: ImageBitmap, t: number, phone: boolean, hand: boolean): Promise<VisionResult>;
 }
 
 /** Preferred: analysis in a Web Worker. */
@@ -22,7 +24,7 @@ function workerBackend(): Backend {
     if (!p) return;
     pending.delete(m.id);
     if (m.type === 'error') p.fail(new Error(m.message));
-    else if (m.type === 'ready') p.ok({ delegate: m.delegate, phone: m.phone, phoneError: m.phoneError } as never);
+    else if (m.type === 'ready') p.ok({ delegate: m.delegate, phone: m.phone, phoneError: m.phoneError, hands: m.hands, handError: m.handError } as never);
     else p.ok(m.result as never);
   };
   w.onerror = (e) => {
@@ -39,7 +41,7 @@ function workerBackend(): Backend {
     });
   return {
     init: (base, cpuOnly) => call({ type: 'init', base, cpuOnly }),
-    process: (bitmap, t, phone) => call({ type: 'frame', bitmap, t, phone }, [bitmap]),
+    process: (bitmap, t, phone, hand) => call({ type: 'frame', bitmap, t, phone, hand }, [bitmap]),
   };
 }
 
@@ -50,10 +52,10 @@ function mainThreadBackend(): Backend {
     async init(base, cpuOnly) {
       const { Detector } = await import('../vision/detector');
       det = await Detector.create({ base, cpuOnly });
-      return { delegate: det.delegate, phone: det.hasPhoneDetector, phoneError: det.phoneError };
+      return { delegate: det.delegate, phone: det.hasPhoneDetector, phoneError: det.phoneError, hands: det.hasHands, handError: det.handError };
     },
-    async process(bitmap, t, phone) {
-      try { return det!.process(bitmap, t, phone); } finally { bitmap.close(); }
+    async process(bitmap, t, phone, hand) {
+      try { return det!.process(bitmap, t, phone, hand); } finally { bitmap.close(); }
     },
   };
 }
@@ -61,13 +63,15 @@ function mainThreadBackend(): Backend {
 export class VisionService {
   status: VisionStatus = 'off';
   /** where the models run, for the debug overlay */
-  info = { backend: '-', delegate: '-', phone: false, phoneError: '' };
+  info = { backend: '-', delegate: '-', phone: false, phoneError: '', hands: false, handError: '' };
   /** measured analysis rate and last inference time */
   fps = 0;
   inferMs = 0;
   last: VisionResult | null = null;
   /** upper limit for the analysis rate (lower outside study sessions / in battery saver) */
   maxFps: number = C.faceFps;
+  /** run the hand-sign model too (play time; off during a study session) */
+  wantHands = false;
 
   private backend: Backend | null = null;
   private ready: Promise<void> | null = null;
@@ -77,6 +81,7 @@ export class VisionService {
   private timer = 0;
   private interval = 1000 / C.faceFps;
   private lastPhone = 0;
+  private lastHand = 0;
   private count = 0;
   private countT = 0;
 
@@ -183,7 +188,10 @@ export class VisionService {
       const bitmap = await createImageBitmap(v);
       const phone = this.info.phone && t0 - this.lastPhone >= C.phoneIntervalMs;
       if (phone) this.lastPhone = t0;
-      r = await this.backend.process(bitmap, t0, phone);
+      // hands are expensive: a few times a second, and never in the same frame as the phone model
+      const hand = !phone && this.wantHands && this.info.hands && t0 - this.lastHand >= C.handIntervalMs;
+      if (hand) this.lastHand = t0;
+      r = await this.backend.process(bitmap, t0, phone, hand);
     } catch {
       r = null; // one bad frame is fine
     }
@@ -208,6 +216,6 @@ export class VisionService {
   async analyseImage(src: ImageBitmapSource): Promise<VisionResult> {
     await this.loadModels();
     const bmp = await createImageBitmap(src);
-    return this.backend!.process(bmp, performance.now(), this.info.phone);
+    return this.backend!.process(bmp, performance.now(), this.info.phone, this.info.hands);
   }
 }

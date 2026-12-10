@@ -1,8 +1,13 @@
 // Runs the MediaPipe models on one frame and reduces the output to numbers.
 // Used inside the vision Web Worker (and on the main thread as a fallback).
-import { FaceLandmarker, ObjectDetector, type FaceLandmarkerResult } from '@mediapipe/tasks-vision';
+import { FaceLandmarker, GestureRecognizer, ObjectDetector, type FaceLandmarkerResult } from '@mediapipe/tasks-vision';
 type WasmFileset = Parameters<typeof FaceLandmarker.createFromOptions>[0];
-import { meanBrightness, poseFromMatrix, type FaceObservation, type PhoneObservation, type VisionResult } from '../core/vision/types';
+import { meanBrightness, poseFromMatrix, type FaceObservation, type HandObservation, type HandSign, type PhoneObservation, type VisionResult } from '../core/vision/types';
+
+const SIGNS: Record<string, HandSign> = {
+  Open_Palm: 'palm', Closed_Fist: 'fist', Pointing_Up: 'pointUp', Thumb_Up: 'thumbUp',
+  Thumb_Down: 'thumbDown', Victory: 'victory', ILoveYou: 'love',
+};
 
 export interface DetectorInit {
   /** absolute URL of the folder holding mediapipe/wasm and mediapipe/models */
@@ -17,6 +22,8 @@ const DEBUG_POINTS = [33, 133, 362, 263, 1, 61, 291, 152, 10];
 export class Detector {
   delegate: 'GPU' | 'CPU' = 'GPU';
   phoneError = '';
+  handError = '';
+  private hands: GestureRecognizer | null = null;
   private constructor(private face: FaceLandmarker, private phone: ObjectDetector | null, private lumaCtx: OffscreenCanvasRenderingContext2D | null) {}
 
   static async create(init: DetectorInit): Promise<Detector> {
@@ -70,15 +77,34 @@ export class Detector {
     const d = new Detector(face, phone, lumaCtx);
     d.delegate = delegate;
     d.phoneError = phoneError;
+    // hand signs (wave, thumbs up…): optional, the rest works without it
+    const handOpts = (dl: 'GPU' | 'CPU') => ({
+      baseOptions: { modelAssetPath: `${init.base}mediapipe/models/gesture_recognizer.task`, delegate: dl },
+      runningMode: 'VIDEO' as const,
+      numHands: 1,
+      minHandDetectionConfidence: 0.5,
+      minHandPresenceConfidence: 0.5,
+      minTrackingConfidence: 0.5,
+    });
+    for (const dl of delegate === 'GPU' ? (['GPU', 'CPU'] as const) : (['CPU'] as const)) {
+      try {
+        d.hands = await withFactory(() => GestureRecognizer.createFromOptions(fileset, handOpts(dl)));
+        d.handError = '';
+        break;
+      } catch (e) {
+        d.handError = String((e as Error)?.message ?? e);
+      }
+    }
     return d;
   }
 
   get hasPhoneDetector() { return this.phone !== null; }
+  get hasHands() { return this.hands !== null; }
 
   private lastTs = 0;
 
   /** Process one frame. The caller owns (and closes) the bitmap. */
-  process(frame: ImageBitmap, t: number, runPhone: boolean): VisionResult {
+  process(frame: ImageBitmap, t: number, runPhone: boolean, runHand = false): VisionResult {
     const start = performance.now();
     // MediaPipe needs strictly increasing timestamps
     const ts = Math.max(this.lastTs + 1, Math.round(t));
@@ -97,17 +123,40 @@ export class Detector {
       } : null;
     }
 
+    let hand: HandObservation | null | undefined;
+    if (runHand && this.hands) {
+      const hr = this.hands.recognizeForVideo(frame, ts);
+      const lm = hr.landmarks?.[0];
+      if (lm && lm.length) {
+        let minX = 1, minY = 1, maxX = 0, maxY = 0;
+        for (const p of lm) {
+          if (p.x < minX) minX = p.x;
+          if (p.x > maxX) maxX = p.x;
+          if (p.y < minY) minY = p.y;
+          if (p.y > maxY) maxY = p.y;
+        }
+        const g = hr.gestures?.[0]?.[0];
+        hand = {
+          sign: (g && SIGNS[g.categoryName]) || 'none',
+          score: g?.score ?? 0,
+          x: (minX + maxX) / 2, y: (minY + maxY) / 2,
+          size: Math.max(maxX - minX, maxY - minY),
+        };
+      } else hand = null;
+    }
+
     let brightness = 0;
     if (this.lumaCtx) {
       this.lumaCtx.drawImage(frame, 0, 0, 32, 24);
       brightness = meanBrightness(this.lumaCtx.getImageData(0, 0, 32, 24).data);
     }
-    return { t, face, phone, brightness, inferMs: performance.now() - start };
+    return { t, face, phone, hand, brightness, inferMs: performance.now() - start };
   }
 
   close() {
     this.face.close();
     this.phone?.close();
+    this.hands?.close();
   }
 }
 
@@ -136,6 +185,15 @@ function reduceFace(r: FaceLandmarkerResult): FaceObservation | null {
     eyesClosed: (score('eyeBlinkLeft') + score('eyeBlinkRight')) / 2,
     smile: (score('mouthSmileLeft') + score('mouthSmileRight')) / 2,
     lookDown: (score('eyeLookDownLeft') + score('eyeLookDownRight')) / 2,
+    brows: (score('browInnerUp') + (score('browOuterUpLeft') + score('browOuterUpRight')) / 2) / 2,
+    cheekPuff: score('cheekPuff'),
+    pucker: score('mouthPucker'),
+    jawOpen: score('jawOpen'),
+    sneer: (score('noseSneerLeft') + score('noseSneerRight')) / 2,
+    mouthSide: score('mouthLeft') - score('mouthRight'),
+    frown: (score('mouthFrownLeft') + score('mouthFrownRight')) / 2,
+    blinkL: score('eyeBlinkLeft'),
+    blinkR: score('eyeBlinkRight'),
     points,
   };
 }

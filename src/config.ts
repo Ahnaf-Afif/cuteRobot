@@ -190,6 +190,8 @@ export const VISION_CONFIG = {
   economyFps: 3,
   /** phone (object) detection interval */
   phoneIntervalMs: 1000,
+  /** hand-sign model (wave, thumbs up…) at most this often (ms), only outside study sessions */
+  handIntervalMs: 220,
   cameraWidth: 640,
   cameraHeight: 480,
   /** if inference takes more than this share of the frame interval, slow down */
